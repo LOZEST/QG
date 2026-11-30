@@ -558,14 +558,16 @@ const evTitle=e=>`${e.type==='Colle'?'Khôlle':e.type} ${e.type==='SI'?'':e.mat|
 function evApple(e){const loc=(String(e.label).match(/salle\s+(\S+)/i)||[])[1];
  if(e.h){const s=new Date(e.date+'T'+e.h),en=new Date(s.getTime()+(e.type==='SI'?110:e.type==='DS'?180:60)*6e4);return{start:localISO(s),end:localISO(en),allDay:false,loc:loc?'Salle '+loc:'',alarm:(e.type==='Colle'||e.type==='DS')?-30:null}}
  return{start:e.date+'T00:00',end:dkey(addDays(1,new Date(e.date+'T12:00')))+'T00:00',allDay:true,loc:'',alarm:(e.type==='DS'||e.type==='Concours blanc')?-360:null}}
-const from30=()=>dkey(addDays(-30));
+const from30=()=>dkey(addDays(-7));
+const b64e=t=>btoa(unescape(encodeURIComponent(t))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const b64d=b=>{b=b.replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';return decodeURIComponent(escape(atob(b)))};
 function bridgeSync(){const f=from30(),tb=S.tomb||[];
  const rems=S.todos.filter(t=>!t.done||t.ap).map(t=>({key:akey('todos',t),title:t.t,due:t.due?t.due+'T08:00':'',done:!!t.done,u:t.u||0,synced:!!t.ap}))
   .concat(S.rem.filter(r=>!r.off||r.ap).map(r=>({key:akey('rem',r),title:r.t,due:r.at,done:!!r.off,u:r.u||0,synced:!!r.ap})));
  const events=S.events.filter(e=>e.date>=f).map(e=>{const a=evApple(e);return{key:akey('events',e),title:evTitle(e),start:a.start,end:a.end,allDay:a.allDay,loc:a.loc,desc:e.label||'',alarm:a.alarm,u:e.u||0,synced:!!e.ap}});
  const d={back:location.origin+location.pathname,rems,events,delRems:tb.filter(t=>t.c==='r').map(t=>t.key),delEvents:tb.filter(t=>t.c==='e').map(t=>t.key)};
  lsSet('qgprepa-bridge',String(Date.now()));
- const a=document.createElement('a');a.href='qgsync://sync?d='+encodeURIComponent(JSON.stringify(d));document.body.appendChild(a);a.click();a.remove();
+ const a=document.createElement('a');a.href='qgsync://sync?d='+b64e(JSON.stringify(d));document.body.appendChild(a);a.click();a.remove();
  toast('Synchro lancée… Si rien ne se passe, installe QG Sync (Réglages).')}
 const TYPEW={Khôlle:'Colle',Colle:'Colle',DS:'DS','Concours blanc':'Concours blanc',TP:'TP',SI:'SI',DM:'DM',Autre:'Autre'};
 function evFromApple(a,e){const [d,t]=a.start.split('T');e.date=d;e.h=a.allDay?'':t;
@@ -586,7 +588,7 @@ function applyBridge(res){let nr=0,ne=0,dl=0;const tb=new Set((S.tomb||[]).map(t
   for(const[key,x]of M)if(x.ap&&x.date>=f&&!seen.has(key)){S.events=S.events.filter(y=>y!==x);dl++}}
  S.tomb=[];S.lastBridge=Date.now();save();
  const err=(res.err||[])[0];toast(err?'Synchro : '+err:`Synchronisé avec Calendrier et Rappels${nr?` · ${nr} nouvelle${nr>1?'s':''} tâche${nr>1?'s':''}`:''}${ne?` · ${ne} événement${ne>1?'s':''} ajouté${ne>1?'s':''}`:''}${dl?` · ${dl} supprimé${dl>1?'s':''}`:''}.`)}
-function checkBridgeHash(){const h=location.hash;if(!h.startsWith('#sync='))return;let res=null;try{res=JSON.parse(decodeURIComponent(h.slice(6)))}catch(e){}
+function checkBridgeHash(){const h=location.hash;if(!h.startsWith('#sync='))return;let res=null;try{res=JSON.parse(b64d(h.slice(6)))}catch(e){try{res=JSON.parse(decodeURIComponent(h.slice(6)))}catch(x){}}
  history.replaceState(null,'',location.pathname+location.search+'#aujourdhui');if(res)applyBridge(res);else toast('Réponse de QG Sync illisible.')}
 window.addEventListener('storage',e=>{if(e.key===LS&&e.newValue){try{S=norm(JSON.parse(e.newValue));render()}catch(x){}}});
 const syncBtn=(lbl)=>canSync()?`<button class="btn ghost sm" data-act="apple-sync">${lbl}</button>`:`<button class="btn ghost sm" data-act="bridge">${lbl}</button>`;

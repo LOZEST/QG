@@ -1,7 +1,7 @@
+if (typeof ObjC !== 'undefined') ObjC.import('Foundation');
 // QG Sync — pont entre QG Prépa (site) et Calendrier / Rappels d'Apple.
 // Appelé par le site via qgsync://sync?d=<données>, renvoie le résultat au site via #sync=<données>.
 const CAL = 'Prépa', LIST = 'Prépa';
-const app = Application.currentApplication(); app.includeStandardAdditions = true;
 
 function pad(n) { return (n < 10 ? '0' : '') + n; }
 function P(s) { const a = s.split('T'), d = a[0].split('-').map(Number), t = (a[1] || '00:00').split(':').map(Number); return new Date(d[0], d[1] - 1, d[2], t[0], t[1]); }
@@ -10,6 +10,12 @@ function keyOf(s) { const m = /qg:([A-Za-z0-9_-]+)/.exec(s || ''); return m ? m[
 function strip(s) { return String(s || '').replace(/\n?qg:[A-Za-z0-9_-]+/g, '').trim(); }
 function newKey() { return 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 function T(d) { return d ? d.getTime() : 0; }
+// base64 (UTF-8) — ObjC sous macOS, Buffer pour les tests
+function b64dec(b) { b = String(b).replace(/-/g, '+').replace(/_/g, '/'); while (b.length % 4) b += '=';
+  if (typeof $ !== 'undefined' && $.NSData) { const d = $.NSData.alloc.initWithBase64EncodedStringOptions(b, 0); return $.NSString.alloc.initWithDataEncoding(d, 4).js; }
+  return Buffer.from(b, 'base64').toString('utf8'); }
+function b64enc(t) { if (typeof $ !== 'undefined' && $.NSString) return $.NSString.alloc.initWithUTF8String(t).dataUsingEncoding(4).base64EncodedStringWithOptions(0).js.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return Buffer.from(t, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 
 function getCal(C) {
   let cs = C.calendars.whose({ name: CAL })(); if (cs.length) return cs[0];
@@ -60,7 +66,7 @@ function syncRems(D, out) {
 
 function syncCal(D, out) {
   const C = Application('Calendar'), cal = getCal(C);
-  const from = new Date(); from.setHours(0, 0, 0, 0); from.setDate(from.getDate() - 30);
+  const from = new Date(); from.setHours(0, 0, 0, 0); from.setDate(from.getDate() - 7); from.setMinutes(-1); // inclut les événements du jour limite à 00:00
   const W = cal.events.whose({ startDate: { '>': from } });
   const refs = W(), n = refs.length;
   const sums = n ? W.summary() : [], starts = n ? W.startDate() : [], ends = n ? W.endDate() : [], alld = n ? W.alldayEvent() : [],
@@ -104,19 +110,23 @@ function syncCal(D, out) {
   for (const k in byKey) { const i = byKey[k]; out.events.push({ key: k, title: sums[i], start: F(starts[i]), end: F(ends[i]), allDay: !!alld[i], loc: locs[i] || '', desc: strip(descs[i]), mod: T(mods[i]) }); }
 }
 
-function openLocation(url) {
+function handle(url) {
   let D = {}, back = 'https://lozest.github.io/QG/';
   const out = { v: 1, rems: null, events: null, err: [] };
-  try { D = JSON.parse(decodeURIComponent(String(url).split('?d=')[1] || '{}')); if (D.back && /^https:\/\//.test(D.back)) back = D.back; } catch (e) { out.err.push('Données illisibles'); }
+  try { const raw = String(url).split('?d=')[1]; D = raw ? JSON.parse(b64dec(raw)) : {}; if (D.back && /^https:\/\//.test(D.back)) back = D.back; } catch (e) { out.err.push('Données illisibles'); }
+  if (!D.rems && !D.events && !out.err.length) out.err.push('QG Sync fonctionne, mais aucune donnée reçue');
   if (D.rems) { try { syncRems(D, out); } catch (e) { out.err.push('Rappels : ' + e.message); } }
   if (D.events) { try { syncCal(D, out); } catch (e) { out.err.push('Calendrier : ' + e.message); } }
-  app.openLocation(back.split('#')[0] + '#sync=' + encodeURIComponent(JSON.stringify(out)));
+  return back.split('#')[0] + '#sync=' + b64enc(JSON.stringify(out));
 }
 
-function run() {
-  // Lancement manuel : déclenche les autorisations macOS pour Calendrier et Rappels.
+function setup() {
   let msg = 'QG Sync est prêt.';
   try { getList(Application('Reminders')); } catch (e) { msg += '\nRappels : ' + e.message; }
   try { getCal(Application('Calendar')); } catch (e) { msg += '\nCalendrier : ' + e.message; }
-  app.displayDialog(msg + '\n\nLance la synchro depuis le site QG Prépa.', { buttons: ['OK'], defaultButton: 'OK', withTitle: 'QG Sync' });
+  return msg + '\n\nLance la synchro depuis le site QG Prépa.';
 }
+
+// Appelé par l'app QG Sync : osascript -l JavaScript qgsync.js [url]
+// Renvoie l'adresse à rouvrir dans le navigateur, ou le message d'installation.
+function run(argv) { return (argv && argv.length && argv[0]) ? handle(argv[0]) : setup(); }

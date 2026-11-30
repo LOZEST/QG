@@ -21,5 +21,6 @@ on run
 	on error errMsg
 		set msg to "Problème : " & errMsg
 	end try
+	if msg starts with "{" and msg does not contain "\"err\":[\"" then set msg to "QG Sync est prêt."
 	display dialog msg buttons {"OK"} default button "OK" with title "QG Sync"
 end run

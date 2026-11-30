@@ -25,28 +25,23 @@ Pour les transférer : **Réglages → Copier mes données**, puis **Restaurer**
 - Khôlles du groupe 2, DS de TSI 1, concours blancs, créneaux SI du groupe A (2026-2027).
 - Survole une ligne puis **Modifier** pour changer la date, l'heure, le type, la matière ou le détail. **Ajouter un événement** en bas de la page.
 
-## Synchro avec Calendrier et Rappels (dans les deux sens)
+## Synchro avec Calendrier et Rappels (automatique, dans les deux sens)
 
-La synchro passe par **QG Sync**, une petite app Mac (dossier `mac/`) qui fait le lien entre le site, le calendrier « Prépa » et la liste « Prépa » de Rappels.
+**QG Sync** tourne discrètement en fond sur le Mac. Tant que le site est ouvert, il se synchronise tout seul (toutes les 15 s, et 2 s après chaque modification), sans bouton et sans rouvrir de page.
 
-### Installer QG Sync (une seule fois)
+- Calendriers : **Prépa · École** (khôlles, cours, TD, TP, SI), **Prépa · DS** (DS, concours blancs, interros), **Prépa · Autres**.
+- Listes de Rappels : **Prépa · Tâches** et **Prépa · Rappels**.
+- Ajouts, modifications, cases cochées et suppressions passent dans les deux sens ; si les deux côtés ont changé, le plus récent gagne.
+- Déplacer un événement dans un autre calendrier change son type sur le site (ex. vers Prépa · DS → DS).
+- Les anciens calendrier et liste « Prépa » sont vidés automatiquement (leur contenu passe dans les nouveaux) ; tu peux ensuite les supprimer.
 
-1. Ouvre le dossier `mac/` du dépôt et double-clique **Installer QG Sync.command**.
-   Si macOS bloque : clic droit → **Ouvrir**, ou dans Terminal :
-   `bash ~/Documents/GitHub/QG/mac/"Installer QG Sync.command"`
-2. QG Sync s'ouvre une fois : accepte les accès à **Calendrier** et **Rappels**.
+### Installer (une fois, et après chaque mise à jour du dossier mac)
 
-### Synchroniser
+Double-clique **mac/Installer QG Sync.command** (ou dans Terminal : `bash ~/Documents/GitHub/QG/mac/"Installer QG Sync.command"`), puis accepte les accès à Calendrier et Rappels.
 
-Bouton **Synchroniser** (Réglages, Planning, Tâches ou Rappels). Safari demande la première fois s'il peut ouvrir « QG Sync » : accepte. Le site se rouvre avec tout à jour.
+Si la synchro ne démarre pas sur lozest.github.io (Safari peut bloquer l'accès à l'agent), ouvre **http://localhost:47800** : c'est le même site, servi par QG Sync.
 
-Ce qui se synchronise, dans les deux sens :
-- **Rappels** (liste « Prépa ») ↔ tâches et rappels : ajouts, titres, dates, cases cochées, suppressions.
-- **Calendrier** (calendrier « Prépa ») ↔ planning : khôlles, DS, événements ajoutés, déplacés ou supprimés.
-- En cas de modification des deux côtés, la plus récente gagne.
-
-Les tâches ajoutées dans Rappels arrivent sans matière : tu peux la choisir ensuite dans le site.
-Le dossier `raccourci/` n'est plus nécessaire ; tu peux le supprimer.
+Désinstaller : `launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/fr.qgprepa.agent.plist`
 
 ## Notes et École Directe
 

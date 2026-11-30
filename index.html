@@ -208,7 +208,7 @@ S=S&&S.set?norm(S):norm(sample());
 /* ---------- sauvegarde : base de l'artefact, sinon cet appareil ---------- */
 let ref=null,wTimer=null,writing=false,dirty=false,pend=false,ready=false;
 const setSync=t=>{$('#sync').textContent=t};
-function save(){try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}autoSync();
+function save(o){S.savedAt=Date.now();try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}autoSync();if(!(o&&o.noAgent)&&typeof agentSoon==='function')agentSoon();
  if(ref){pend=true;clearTimeout(wTimer);wTimer=setTimeout(flush,700)}
  render();trayLater()}
 async function flush(){wTimer=null;if(!ref){pend=false;return}if(writing){dirty=true;return}writing=true;
@@ -278,7 +278,7 @@ function toReminders(items){if(!items.length){toast('Rien à envoyer.');return}
  const a=document.createElement('a');a.href='shortcuts://run-shortcut?name='+encodeURIComponent(SHORTCUT)+'&input=text&text='+encodeURIComponent(txt);document.body.appendChild(a);a.click();a.remove();
  toast(`${items.length} élément${items.length>1?'s':''} envoyé${items.length>1?'s':''} au raccourci « ${SHORTCUT} ».`)}
 const evEdit=e=>`<li class="row" data-id="${esc(e.id)}"><form class="form evedit" data-id="${esc(e.id)}"><label>Date<input type="date" name="date" value="${esc(e.date)}" required></label><label>Heure<input type="time" name="h" value="${esc(e.h)}"></label>
- <label>Type<select name="type">${['Colle','DS','Concours blanc','SI','TP','DM','Autre'].map(t=>`<option${t===e.type?' selected':''}>${t}</option>`).join('')}</select></label><label>Matière<select name="mat"><option value="">—</option>${subjOpts(e.mat)}</select></label>
+ <label>Type<select name="type">${['Colle','Cours','TD','DS','Concours blanc','Interro','SI','TP','DM','Autre'].map(t=>`<option${t===e.type?' selected':''}>${t}</option>`).join('')}</select></label><label>Matière<select name="mat"><option value="">—</option>${subjOpts(e.mat)}</select></label>
  <label class="wide">Détail<input name="label" value="${esc(e.label)}"></label><div class="row2" style="margin:0"><button class="btn">Enregistrer</button><button type="button" class="btn ghost" data-act="ev-cancel">Annuler</button></div></form></li>`;
 const evRow=(e,withDate)=>withDate&&editEv===e.id?evEdit(e):`<li class="row" data-id="${esc(e.id)}"><span class="when">${withDate?esc(fdate(e.date)):''}${e.h?(withDate?' ':'')+esc(e.h):''}</span>
  <div class="rt"><span><span class="tag" data-t="${esc(e.type)}">${esc(e.type)}</span> ${chip(e.mat)}</span>${e.label?`<span class="meta">${esc(e.label)}</span>`:''}</div>${withDate?'<button class="ed" data-act="ev-edit">Modifier</button><button class="x" data-act="ev-del" aria-label="Supprimer">×</button>':''}</li>`;
@@ -340,7 +340,7 @@ V.planning=()=>{const k=dkey(),f=e=>pf==='all'||(pf==='DS'?(e.type==='DS'||e.typ
  <div class="filters"><span style="order:2">${syncBtn('Synchroniser avec Calendrier')}</span><div class="seg" role="group" aria-label="Filtre">${[['all','Tout'],['Colle','Khôlles'],['DS','DS']].map(([v,l])=>`<button data-act="pf" data-v="${v}" aria-pressed="${pf===v}">${l}</button>`).join('')}</div></div>
  ${html||empty('Rien à venir.')}
  <details><summary>Ajouter un événement</summary><form id="f-ev" class="form"><label>Date<input type="date" name="date" value="${dkey()}" required></label><label>Heure<input type="time" name="h"></label>
- <label>Type<select name="type"><option>Colle</option><option>DS</option><option>Concours blanc</option><option>DM</option><option>TP</option><option>Autre</option></select></label><label>Matière<select name="mat"><option value="">—</option>${subjOpts()}</select></label>
+ <label>Type<select name="type">${['Colle','Cours','TD','DS','Concours blanc','Interro','DM','TP','Autre'].map(t=>`<option>${t}</option>`).join('')}</select></label><label>Matière<select name="mat"><option value="">—</option>${subjOpts()}</select></label>
  <label class="wide">Détail<input name="label" placeholder="Colleur, salle…"></label><button class="btn">Ajouter</button></form></details>
  ${past.length?`<details><summary>Passés (${past.length})</summary><ul class="list">${past.map(e=>evRow(e,true)).join('')}</ul></details>`:''}`};
 
@@ -521,9 +521,12 @@ async function syncApple(opt={},quiet){if(!canSync()){if(!quiet)toast('Autorise 
 function autoSync(){if(!canSync()||!S.set.autoApple)return;clearTimeout(syncT);syncT=setTimeout(()=>syncApple({},true),4000)}
 async function askFull(){try{const p=await desk.permissions.request(['full-access']);perms={...perms,...p}}catch(e){}
  if(perms['full-access']==='granted'){S.set.autoApple=true;save();syncApple({forceCal:true})}else{toast('Autorisation refusée.');render()}}
-function appleBlock(){if(!isApp)return`<p>Synchro dans les deux sens avec le calendrier « Prépa » et la liste « Prépa » de Rappels : ajouts, modifications, suppressions et cases cochées, d’un côté comme de l’autre.</p>
- <p class="small" style="margin:0 0 12px">Nécessite la petite app <b>QG Sync</b> sur ton Mac : lance une fois « Installer QG Sync » (dossier mac du dépôt).${S.lastBridge?` Dernière synchro : ${esc(new Date(S.lastBridge).toLocaleString('fr-FR',{weekday:'short',hour:'2-digit',minute:'2-digit'}))}.`:''}</p>
- <div class="row2" style="margin:0"><button class="btn" data-act="bridge">Synchroniser maintenant</button><button class="btn ghost" data-act="ics">Exporter un .ics</button></div>`;
+function appleBlock(){if(!isApp)return agentOK?`<p><b>Synchro automatique active.</b> Tant que le site est ouvert, il se met à jour toutes les 15 secondes avec Calendrier et Rappels, dans les deux sens.</p>
+ <p class="small" style="margin:0 0 12px">Calendriers « Prépa · École », « Prépa · DS », « Prépa · Autres » · listes « Prépa · Tâches » et « Prépa · Rappels ».${S.lastBridge?` Dernière synchro : ${esc(new Date(S.lastBridge).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}))}.`:''}</p>
+ <div class="row2" style="margin:0"><button class="btn ghost" data-act="bridge">Synchroniser maintenant</button><button class="btn ghost" data-act="ics">Exporter un .ics</button></div>`
+ :`<p>Pour synchroniser automatiquement avec Calendrier et Rappels, installe <b>QG Sync</b> sur ton Mac : double-clique « Installer QG Sync.command » dans le dossier mac du dépôt.</p>
+ <p class="small" style="margin:0 0 12px">Déjà installé mais rien ne se passe ? Ouvre plutôt <a class="link" style="margin:0" href="http://localhost:47800">localhost:47800</a> : c’est le même site, servi par QG Sync.</p>
+ <div class="row2" style="margin:0"><button class="btn ghost" data-act="bridge">Synchroniser (avec réouverture de la page)</button><button class="btn ghost" data-act="ics">Exporter un .ics</button></div>`;
  if(perms['full-access']!=='granted')return`<p>Synchronise tes khôlles et DS avec un calendrier « Prépa », et tes tâches et rappels avec une liste « Prépa » dans Rappels, dans les deux sens.</p><button class="btn" data-act="apple-allow">Activer la synchro</button>`;
  const ls=lastSync||(lsGet('qgprepa-lastsync')?new Date(lsGet('qgprepa-lastsync')):null);
  return`<label style="flex-direction:row;align-items:center;gap:10px;color:var(--ink);font-size:15px;margin-bottom:12px"><input type="checkbox" id="autoApple" style="width:18px;min-height:0;accent-color:var(--ink)"${S.set.autoApple?' checked':''}> Synchronisation automatique</label>
@@ -554,6 +557,8 @@ function vWidget(){const dl=daysLeft(),r=upRem()[0],td=todayTodos();
 /* ---------- rendu ---------- */
 /* ---------- pont QG Sync (site ↔ Calendrier / Rappels) ---------- */
 const akey=(k,x)=>x.k||((k==='todos'?'t':k==='rem'?'r':'e')+x.id);
+const CAL_E='Prépa · École',CAL_D='Prépa · DS',CAL_A='Prépa · Autres',L_T='Prépa · Tâches',L_R='Prépa · Rappels';
+const calOf=e=>['DS','Concours blanc','Interro'].includes(e.type)?CAL_D:['Colle','SI','TP','Cours','TD'].includes(e.type)?CAL_E:CAL_A;
 const evTitle=e=>`${e.type==='Colle'?'Khôlle':e.type} ${e.type==='SI'?'':e.mat||''}`.trim();
 function evApple(e){const loc=(String(e.label).match(/salle\s+(\S+)/i)||[])[1];
  if(e.h){const s=new Date(e.date+'T'+e.h),en=new Date(s.getTime()+(e.type==='SI'?110:e.type==='DS'?180:60)*6e4);return{start:localISO(s),end:localISO(en),allDay:false,loc:loc?'Salle '+loc:'',alarm:(e.type==='Colle'||e.type==='DS')?-30:null}}
@@ -561,40 +566,67 @@ function evApple(e){const loc=(String(e.label).match(/salle\s+(\S+)/i)||[])[1];
 const from30=()=>dkey(addDays(-7));
 const b64e=t=>btoa(unescape(encodeURIComponent(t))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const b64d=b=>{b=b.replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';return decodeURIComponent(escape(atob(b)))};
-function bridgeSync(){const f=from30(),tb=S.tomb||[];
- const rems=S.todos.filter(t=>!t.done||t.ap).map(t=>({key:akey('todos',t),title:t.t,due:t.due?t.due+'T08:00':'',done:!!t.done,u:t.u||0,synced:!!t.ap}))
-  .concat(S.rem.filter(r=>!r.off||r.ap).map(r=>({key:akey('rem',r),title:r.t,due:r.at,done:!!r.off,u:r.u||0,synced:!!r.ap})));
- const events=S.events.filter(e=>e.date>=f).map(e=>{const a=evApple(e);return{key:akey('events',e),title:evTitle(e),start:a.start,end:a.end,allDay:a.allDay,loc:a.loc,desc:e.label||'',alarm:a.alarm,u:e.u||0,synced:!!e.ap}});
- const d={back:location.origin+location.pathname,rems,events,delRems:tb.filter(t=>t.c==='r').map(t=>t.key),delEvents:tb.filter(t=>t.c==='e').map(t=>t.key)};
- lsSet('qgprepa-bridge',String(Date.now()));
+function applePayload(){const f=from30(),tb=S.tomb||[];
+ const rems=S.todos.filter(t=>!t.done||t.ap).map(t=>({key:akey('todos',t),list:L_T,title:t.t,due:t.due?t.due+'T08:00':'',done:!!t.done,u:t.u||0,synced:!!t.ap}))
+  .concat(S.rem.filter(r=>!r.off||r.ap).map(r=>({key:akey('rem',r),list:L_R,title:r.t,due:r.at,done:!!r.off,u:r.u||0,synced:!!r.ap})));
+ const events=S.events.filter(e=>e.date>=f).map(e=>{const a=evApple(e);return{key:akey('events',e),cal:calOf(e),title:evTitle(e),start:a.start,end:a.end,allDay:a.allDay,loc:a.loc,desc:e.label||'',alarm:a.alarm,u:e.u||0,synced:!!e.ap}});
+ return{rems,events,remLists:[L_T,L_R],calNames:[CAL_E,CAL_D,CAL_A],delRems:tb.filter(t=>t.c==='r').map(t=>t.key),delEvents:tb.filter(t=>t.c==='e').map(t=>t.key)}}
+/* agent local : synchro automatique sans bouton */
+const AGENT='http://127.0.0.1:47800';let agentOK=null,agentWas=null,agentBusy=false,agentAgain=false,agentT=null;
+const isGH=()=>typeof claude==='undefined';
+async function agentPing(){if(!isGH())return false;try{const r=await fetch(AGENT+'/ping',{cache:'no-store'});agentOK=r.ok}catch(e){agentOK=false}return agentOK}
+function agentSoon(ms){if(!agentOK)return;clearTimeout(agentT);agentT=setTimeout(agentSync,ms||1500)}
+async function agentSync(){if(!isGH()||agentOK===false&&!(await agentPing()))return;if(agentBusy){agentAgain=true;return}agentBusy=true;
+ const ap=applePayload(),sent=[...ap.delRems,...ap.delEvents];
+ try{const r=await fetch(AGENT+'/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({apple:ap,state:S})});const j=await r.json();agentOK=true;
+  if(j.apple)applyBridge(j.apple,{quiet:true,sent})}catch(e){agentOK=false}
+ agentBusy=false;setSyncLabel();if(agentOK!==agentWas){agentWas=agentOK;if(route()==='reglages'||route()==='taches'||route()==='rappels'||route()==='planning')render()}if(agentAgain){agentAgain=false;agentSync()}}
+async function agentStart(){if(!isGH())return;if(!(await agentPing())){setSyncLabel();return}
+ try{const st=await (await fetch(AGENT+'/state',{cache:'no-store'})).json();if(st&&st.set&&(st.savedAt||0)>(S.savedAt||0)){S=norm(st);try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}render()}}catch(e){}
+ agentSync()}
+function setSyncLabel(){if(!isGH()||ref)return;$('#sync').textContent=agentOK?'Synchro Apple active':'Enregistré sur cet appareil'}
+setInterval(()=>{if(document.visibilityState==='visible')agentOK?agentSync():(agentOK===false&&agentPing().then(ok=>ok&&agentStart()))},15000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&agentOK)agentSync()});
+window.addEventListener('focus',()=>{if(agentOK)agentSync()});
+/* secours sans agent : lien qgsync:// et presse-papiers (rouvre la page) */
+function bridgeSync(){if(agentOK){agentSync().then(()=>toast(agentOK?'Synchronisé avec Calendrier et Rappels.':'QG Sync ne répond pas.'));return}
+ const d={...applePayload(),back:location.origin+location.pathname};
  const a=document.createElement('a');const payload='QGSYNC1:'+b64e(JSON.stringify(d));let ok=false;
  try{const ta=document.createElement('textarea');ta.value=payload;ta.setAttribute('readonly','');ta.style.cssText='position:fixed;top:-1000px;opacity:0';document.body.appendChild(ta);ta.select();ta.setSelectionRange(0,payload.length);ok=document.execCommand('copy');ta.remove()}catch(e){}
  if(!ok){try{navigator.clipboard.writeText(payload)}catch(e){}}
  a.href='qgsync://sync';document.body.appendChild(a);a.click();a.remove();
  toast('Synchro lancée… Si rien ne se passe, installe QG Sync (Réglages).')}
-const TYPEW={Khôlle:'Colle',Colle:'Colle',DS:'DS','Concours blanc':'Concours blanc',TP:'TP',SI:'SI',DM:'DM',Autre:'Autre'};
+const TYPEW={Khôlle:'Colle',Colle:'Colle',DS:'DS','Concours blanc':'Concours blanc',TP:'TP',SI:'SI',DM:'DM',Cours:'Cours',TD:'TD',Interro:'Interro',Autre:'Autre'};
+const CALDEF={[CAL_E]:'Cours',[CAL_D]:'DS',[CAL_A]:'Autre'};
 function evFromApple(a,e){const [d,t]=a.start.split('T');e.date=d;e.h=a.allDay?'':t;
- const m=/^(Khôlle|Colle|DS|Concours blanc|TP|SI|DM|Autre)\b\s*(.*)$/.exec(a.title||'');
- if(m){e.type=TYPEW[m[1]];e.mat=m[2]||(e.type==='SI'?'':e.mat||'');e.label=a.desc||''}else{e.type='Autre';e.mat='';e.label=[a.title,a.desc].filter(Boolean).join(' · ')}
+ const m=/^(Khôlle|Colle|DS|Concours blanc|TP|SI|DM|Cours|TD|Interro|Autre)\b\s*(.*)$/.exec(a.title||'');
+ if(m){e.type=TYPEW[m[1]];e.mat=m[2]||(e.type==='SI'?'':e.mat||'');e.label=a.desc||''}else{e.type=CALDEF[a.cal]||'Autre';e.mat='';e.label=[a.title,a.desc].filter(Boolean).join(' · ')}
+ if(CALDEF[a.cal]&&calOf(e)!==a.cal)e.type=CALDEF[a.cal];
  e.u=a.mod;e.ap=true;e.plan=false;return e}
-function applyBridge(res){let nr=0,ne=0,dl=0;const tb=new Set((S.tomb||[]).map(t=>t.key));
+function applyBridge(res,o={}){let nr=0,ne=0,dl=0,ch=0;const tb=new Set((S.tomb||[]).map(t=>t.key));
  if(Array.isArray(res.rems)){const M=new Map();S.todos.forEach(x=>M.set(akey('todos',x),['todos',x]));S.rem.forEach(x=>M.set(akey('rem',x),['rem',x]));const seen=new Set();
   for(const a of res.rems){seen.add(a.key);const m=M.get(a.key);
-   if(!m){if(a.done||tb.has(a.key))continue;S.todos.push({id:nid(),k:a.key,t:a.title,mat:'',due:a.due?a.due.slice(0,10):'',prio:'normale',done:false,ap:true,u:a.mod});nr++;continue}
-   const[kind,x]=m;x.k=a.key;x.ap=true;
-   if(a.mod>(x.u||0)){if(kind==='todos'){x.t=a.title;if(a.due)x.due=a.due.slice(0,10);if(a.done!==!!x.done){x.done=a.done;x.doneAt=a.done?dkey():null}}else{x.t=a.title;if(a.due)x.at=a.due;x.off=a.done}x.u=a.mod}}
+   if(!m){if(a.done||tb.has(a.key))continue;
+    if(a.list===L_R)S.rem.push({id:nid(),k:a.key,t:a.title,at:a.due||dkey()+'T09:00',rep:'',off:false,ap:true,u:a.mod});
+    else S.todos.push({id:nid(),k:a.key,t:a.title,mat:'',due:a.due?a.due.slice(0,10):'',prio:'normale',done:false,ap:true,u:a.mod});nr++;continue}
+   const[kind,x]=m;if(!x.ap||x.k!==a.key)ch++;x.k=a.key;x.ap=true;
+   if(a.mod>(x.u||0)){const before=JSON.stringify(x);
+    if(kind==='todos'){x.t=a.title;if(a.due)x.due=a.due.slice(0,10);if(a.done!==!!x.done){x.done=a.done;x.doneAt=a.done?dkey():null}}else{x.t=a.title;if(a.due)x.at=a.due;x.off=a.done}
+    x.u=a.mod;if(JSON.stringify(x)!==before)ch++}}
   for(const[key,[kind,x]]of M)if(x.ap&&!seen.has(key)){S[kind]=S[kind].filter(y=>y!==x);dl++}}
  if(Array.isArray(res.events)){const f=from30(),M=new Map();S.events.forEach(x=>M.set(akey('events',x),x));const seen=new Set();
   for(const a of res.events){seen.add(a.key);const x=M.get(a.key);
    if(!x){if(tb.has(a.key))continue;S.events.push(evFromApple(a,{id:nid(),k:a.key}));ne++;continue}
-   x.k=a.key;x.ap=true;if(a.mod>(x.u||0))evFromApple(a,x)}
+   if(!x.ap||x.k!==a.key)ch++;x.k=a.key;x.ap=true;if(a.mod>(x.u||0)){const b=JSON.stringify([x.date,x.h,x.type,x.mat,x.label]);evFromApple(a,x);if(JSON.stringify([x.date,x.h,x.type,x.mat,x.label])!==b)ch++}}
   for(const[key,x]of M)if(x.ap&&x.date>=f&&!seen.has(key)){S.events=S.events.filter(y=>y!==x);dl++}}
- S.tomb=[];S.lastBridge=Date.now();save();
- const err=(res.err||[])[0];toast(err?'Synchro : '+err:`Synchronisé avec Calendrier et Rappels${nr?` · ${nr} nouvelle${nr>1?'s':''} tâche${nr>1?'s':''}`:''}${ne?` · ${ne} événement${ne>1?'s':''} ajouté${ne>1?'s':''}`:''}${dl?` · ${dl} supprimé${dl>1?'s':''}`:''}.`)}
+ const sent=new Set(o.sent||(S.tomb||[]).map(t=>t.key));S.tomb=(S.tomb||[]).filter(t=>!sent.has(t.key));S.lastBridge=Date.now();
+ if(nr||ne||dl||ch||!o.quiet)save({noAgent:true});
+ const err=(res.err||[])[0],det=`${nr?` · ${nr} nouveau${nr>1?'x':''} rappel${nr>1?'s':''}`:''}${ne?` · ${ne} événement${ne>1?'s':''} ajouté${ne>1?'s':''}`:''}${dl?` · ${dl} supprimé${dl>1?'s':''}`:''}`;
+ if(err)toast('Synchro : '+err);else if(!o.quiet)toast('Synchronisé avec Calendrier et Rappels'+det+'.');else if(nr||ne||dl)toast('Mis à jour depuis Calendrier et Rappels'+det+'.')}
 function checkBridgeHash(){const h=location.hash;if(!h.startsWith('#sync='))return;let res=null;try{res=JSON.parse(b64d(h.slice(6)))}catch(e){try{res=JSON.parse(decodeURIComponent(h.slice(6)))}catch(x){}}
  history.replaceState(null,'',location.pathname+location.search+'#aujourdhui');if(res)applyBridge(res);else toast('Réponse de QG Sync illisible.')}
 window.addEventListener('storage',e=>{if(e.key===LS&&e.newValue){try{S=norm(JSON.parse(e.newValue));render()}catch(x){}}});
-const syncBtn=(lbl)=>canSync()?`<button class="btn ghost sm" data-act="apple-sync">${lbl}</button>`:`<button class="btn ghost sm" data-act="bridge">${lbl}</button>`;
+const syncBtn=(lbl)=>canSync()?`<button class="btn ghost sm" data-act="apple-sync">${lbl}</button>`:agentOK?'':`<button class="btn ghost sm" data-act="bridge">${lbl}</button>`;
 const route=()=>{const h=location.hash.slice(1);return V[h]?h:'aujourdhui'};
 function render(){const dl=daysLeft(),wk=Math.floor(Math.max(0,dl)/7);
  $('#count').innerHTML=dl>0?`<span class="j">J-${dl}</span> · ${esc(S.set.cname)}`:`<span class="j">${dl===0?'Jour J':'Terminé'}</span>`;
@@ -669,6 +701,7 @@ window.addEventListener('hashchange',()=>{impArm=false;render();window.scrollTo(
 
 checkBridgeHash();
 render();
+agentStart();
 setInterval(tick,1000);setInterval(checkRem,15000);setTimeout(checkRem,11000);
 initDb().then(()=>{checkRem()});
 initDesk();

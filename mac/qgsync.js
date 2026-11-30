@@ -1,4 +1,4 @@
-if (typeof ObjC !== 'undefined') ObjC.import('Foundation');
+if (typeof ObjC !== 'undefined') { ObjC.import('Foundation'); ObjC.import('AppKit'); }
 // QG Sync — pont entre QG Prépa (site) et Calendrier / Rappels d'Apple.
 // Appelé par le site via qgsync://sync?d=<données>, renvoie le résultat au site via #sync=<données>.
 const CAL = 'Prépa', LIST = 'Prépa';
@@ -115,7 +115,11 @@ function clipGet() {
   const t = $.NSPasteboard.generalPasteboard.stringForType($.NSPasteboardTypeString); return t && !t.isNil() ? t.js : '';
 }
 function clipClear() { try { const pb = $.NSPasteboard.generalPasteboard; pb.clearContents; pb.setStringForType($(''), $.NSPasteboardTypeString); } catch (e) {} }
-function openURL(u) { try { $.NSWorkspace.sharedWorkspace.openURL($.NSURL.URLWithString($(u))); return ''; } catch (e) { return u; } }
+function openURL(u) {
+  try { if ($.NSWorkspace.sharedWorkspace.openURL($.NSURL.URLWithString($(u)))) return ''; } catch (e) {}
+  try { const a = Application.currentApplication(); a.includeStandardAdditions = true; a.doShellScript("/usr/bin/open '" + u.replace(/'/g, '') + "'"); return ''; } catch (e) {}
+  return 'ERREUR: impossible de rouvrir le site';
+}
 function handle(url) {
   let D = {}, back = 'https://lozest.github.io/QG/';
   const out = { v: 1, rems: null, events: null, err: [] };
@@ -129,7 +133,7 @@ function handle(url) {
   return back.split('#')[0] + '#sync=' + b64enc(JSON.stringify(out));
 }
 // Ouvre directement le site avec le résultat (pas de long texte côté AppleScript).
-function handleAndOpen(url) { const u = handle(url); return (typeof $ !== 'undefined' && $.NSWorkspace) ? openURL(u) : u; }
+function handleAndOpen(url) { const u = handle(url); return (typeof $ !== 'undefined' && typeof ObjC !== 'undefined') ? openURL(u) : u; }
 
 function setup() {
   let msg = 'QG Sync est prêt.';

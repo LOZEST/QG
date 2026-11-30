@@ -9,7 +9,7 @@ on open location theURL
 	try
 		-- le lien est court (les données passent par le presse-papiers) ; le script rouvre lui-même le site
 		set reste to do shell script "/usr/bin/osascript -l JavaScript " & quoted form of qgScript() & " " & quoted form of theURL
-		if reste is not "" then open location reste
+		if reste is not "" then display dialog reste buttons {"OK"} default button "OK" with title "QG Sync"
 	on error errMsg
 		display dialog "La synchro a échoué :" & return & errMsg buttons {"OK"} default button "OK" with title "QG Sync"
 	end try

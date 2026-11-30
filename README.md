@@ -43,6 +43,19 @@ Si la synchro ne démarre pas sur lozest.github.io (Safari peut bloquer l'accès
 
 Désinstaller : `launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/fr.qgprepa.agent.plist`
 
+## Compte et synchronisation entre appareils
+
+Réglages → Compte : connexion par e-mail et mot de passe (base Supabase « qg-prepa »). Les données sont les mêmes sur tous les appareils, mises à jour en direct. Chaque compte ne voit que ses propres données.
+Au premier lancement, chacun choisit son groupe de khôlle (1 à 11) et son groupe de classe (A/B) : le planning TSI 1 se remplit tout seul.
+
+## Widgets (iPhone, iPad, Mac)
+
+1. Installer l'app gratuite **Scriptable** sur l'iPhone.
+2. Copier le code de `widgets/qg-widget.js` (bouton dans Réglages → Widgets), créer un script dans Scriptable et le coller.
+3. Lancer le script une fois pour se connecter (le mot de passe n'est pas enregistré).
+4. Ajouter un widget Scriptable (petit, moyen, grand ou écran verrouillé) et choisir ce script. Paramètre facultatif du widget moyen : `taches` ou `planning`.
+5. Sur Mac (macOS 14+) : clic droit sur le bureau → Modifier les widgets → widgets de l'iPhone.
+
 ## Notes et École Directe
 
 **Notes → Importer depuis École Directe** : copie le tableau de notes sur École Directe, colle-le, vérifie l'aperçu, puis importe.

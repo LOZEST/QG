@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>QG Prépa</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions":["notifications","menu-bar","overlay","full-access"]}</script>
 <style>
 /* VOICE: sobre, presque rien — un carnet, pas une app
@@ -186,7 +187,7 @@ const PLAN=[{"date":"2026-09-05","h":"","type":"DS","mat":"Maths","label":"Maths
 const REV=[1,3,7,21,60];
 const HUES=['#1b3fa6','#d7263d','#0f8a5f','#b26b00','#7a3bc2','#00838f','#c2185b','#5d7a00'];
 
-function sample(){const t=dkey(),tm=dkey(addDays(1)),ex=true;return{v:1,todos:[
+function sample(){const t=dkey(),tm=dkey(addDays(1)),ex=true;return{v:1,virgin:true,todos:[
  {id:nid(),t:"Refaire l'exercice 3 du dernier DS",mat:'Maths',due:t,prio:'haute',done:false,ex},
  {id:nid(),t:'Fiche de cours : premier principe de la thermo',mat:'Physique',due:t,prio:'normale',done:false,ex},
  {id:nid(),t:'Préparer la colle (textes de presse)',mat:'Anglais',due:tm,prio:'normale',done:false,ex}],
@@ -209,7 +210,7 @@ S=S&&S.set?norm(S):norm(sample());
 /* ---------- sauvegarde : base de l'artefact, sinon cet appareil ---------- */
 let ref=null,wTimer=null,writing=false,dirty=false,pend=false,ready=false;
 const setSync=t=>{$('#sync').textContent=t};
-function save(o){S.savedAt=Date.now();try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}autoSync();if(!(o&&o.noAgent)&&typeof agentSoon==='function')agentSoon();
+function save(o){S.savedAt=Date.now();if(!(o&&o.noAgent))S.virgin=false;if(typeof sbPush==='function')sbPush();try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}autoSync();if(!(o&&o.noAgent)&&typeof agentSoon==='function')agentSoon();
  if(ref){pend=true;clearTimeout(wTimer);wTimer=setTimeout(flush,700)}
  render();trayLater()}
 async function flush(){wTimer=null;if(!ref){pend=false;return}if(writing){dirty=true;return}writing=true;
@@ -293,7 +294,7 @@ V.aujourdhui=()=>{const td=todayTodos(),k=dkey(),dn=S.todos.filter(t=>t.done&&t.
  const nx=dkey(addDays(7)),soon=S.events.filter(e=>e.date>k&&e.date<=nx&&e.type!=='SI').sort(cmpEv),ed=errDue().length;
  const hasEx=[...S.todos,...S.goals,...S.week,...S.errs].some(x=>x.ex);
  const d=new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
- return`${hasEx?`<p class="ex">Exemples de départ · <button class="link" data-act="clear-ex">effacer</button></p>`:''}
+ return`${isGH()&&sb&&!sbUser?'<p class="ex"><a class="link" style="margin:0" href="#reglages">Connecte-toi</a> pour avoir les mêmes données sur tous tes appareils.</p>':''}${hasEx?`<p class="ex">Exemples de départ · <button class="link" data-act="clear-ex">effacer</button></p>`:''}
  <section><h1>${esc(d[0].toUpperCase()+d.slice(1))}</h1>
   <ul class="list">${td.map(todoRow).join('')||(dn.length?'':empty("Rien pour aujourd'hui."))}${dn.map(todoRow).join('')}</ul>
   <form id="f-quick" class="quick"><input name="t" required placeholder="Nouvelle tâche" aria-label="Nouvelle tâche"><select name="mat" aria-label="Matière">${subjOpts()}</select></form></section>
@@ -386,7 +387,7 @@ V.notes=()=>{const by={};let tw=0,tc=0;for(const g of S.grades){const n=g.v/g.ma
  ${S.grades.length?`<table class="stack"><thead><tr><th>Date</th><th>Matière</th><th>Type</th><th class="num">Note</th><th class="num">Coef</th><th></th></tr></thead><tbody>${[...S.grades].sort((a,b)=>a.date<b.date?1:-1).map(g=>`<tr data-id="${esc(g.id)}"><td>${esc(fdate(g.date))}</td><td>${chip(g.mat)}</td><td>${esc(g.type)}</td><td class="num">${esc(fmtN(+g.v).replace(',00',''))}/${esc(g.max)}</td><td class="num">${esc(g.coef)}</td><td><button class="x sm" data-act="grade-del" aria-label="Supprimer">×</button></td></tr>`).join('')}</tbody></table>`:''}`};
 
 let impArm=false;
-V.reglages=()=>`<h1>Réglages</h1><div class="cols">
+V.reglages=()=>`<h1>Réglages</h1><div class="cols">${accountBlock()}
  <form id="f-set"><h3>Concours</h3>
  <label>Nom<input name="cname" value="${esc(S.set.cname)}" placeholder="les écrits des concours"></label><br><label>Date<input type="date" name="concours" value="${esc(S.set.concours)}" required></label><br><button class="btn">Enregistrer</button></form>
  <form id="f-pset"><h3>Minuteur</h3><label>Travail (min)<input name="work" type="number" min="1" max="240" value="${S.set.work}"></label><label>Pause (min)<input name="brk" type="number" min="1" max="60" value="${S.set.brk}"></label><button class="btn">Enregistrer</button></form>
@@ -586,9 +587,9 @@ async function agentSync(){if(!isGH()||agentOK===false&&!(await agentPing()))ret
   if(j.apple){if(ap.events&&Array.isArray(j.apple.events)){calDirty=false;calLast=Date.now()}applyBridge(j.apple,{quiet:true,sent:ap.events?sent:ap.delRems})}}catch(e){agentOK=false}
  agentBusy=false;setSyncLabel();if(agentOK!==agentWas){agentWas=agentOK;if(route()==='reglages'||route()==='taches'||route()==='rappels'||route()==='planning')render()}if(agentAgain){agentAgain=false;agentSync()}}
 async function agentStart(){if(!isGH())return;if(!(await agentPing())){setSyncLabel();return}setSyncLabel();
- try{const st=await (await fetch(AGENT+'/state',{cache:'no-store'})).json();if(st&&st.set&&(st.savedAt||0)>(S.savedAt||0)){S=norm(st);try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}render()}}catch(e){}
+ try{const st=(sb&&(await sb.auth.getSession()).data.session)?null:await (await fetch(AGENT+'/state',{cache:'no-store'})).json();if(st&&st.set&&(st.savedAt||0)>(S.savedAt||0)){S=norm(st);try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}render()}}catch(e){}
  agentSync()}
-function setSyncLabel(){if(!isGH()||ref)return;$('#sync').textContent=agentOK?'Synchro Apple active':'Enregistré sur cet appareil'}
+function setSyncLabel(){if(!isGH()||ref)return;$('#sync').textContent=[sbUser?(sbMsg&&/^Non/.test(sbMsg)?'Hors ligne':'Synchronisé partout'):'',agentOK?'Apple actif':''].filter(Boolean).join(' · ')||'Enregistré sur cet appareil'}
 setInterval(()=>{if(document.visibilityState==='visible')agentOK?agentSync():(agentOK===false&&agentPing().then(ok=>ok&&agentStart()))},15000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&agentOK)agentSync()});
 window.addEventListener('focus',()=>{if(agentOK)agentSync()});
@@ -624,14 +625,52 @@ function applyBridge(res,o={}){let nr=0,ne=0,dl=0,ch=0;const tb=new Set((S.tomb|
    if(!x.ap||x.k!==a.key)ch++;x.k=a.key;x.ap=true;if(a.mod>(x.u||0)){const b=JSON.stringify([x.date,x.h,x.type,x.mat,x.label]);evFromApple(a,x);if(JSON.stringify([x.date,x.h,x.type,x.mat,x.label])!==b)ch++}}
   if(res.reset){S.calV=CALV;for(const x of S.events)if(!seen.has(akey('events',x)))x.ap=false;ch++}
   else if(res.from===f&&res.to===to35()){const t=to35();for(const[key,x]of M)if(x.ap&&x.date>=f&&x.date<t&&!seen.has(key)){S.events=S.events.filter(y=>y!==x);dl++}}}
- const sent=new Set(o.sent||(S.tomb||[]).map(t=>t.key));S.tomb=(S.tomb||[]).filter(t=>!sent.has(t.key));S.lastBridge=Date.now();
- if(nr||ne||dl||ch||!o.quiet)save({noAgent:true});
+ const sent=new Set(o.sent||(S.tomb||[]).map(t=>t.key)),tb0=(S.tomb||[]).length;S.tomb=(S.tomb||[]).filter(t=>!sent.has(t.key));S.lastBridge=Date.now();
+ if(nr||ne||dl||ch||!o.quiet||S.tomb.length!==tb0)save({noAgent:true});
  const err=(res.err||[])[0],det=`${nr?` · ${nr} nouveau${nr>1?'x':''} rappel${nr>1?'s':''}`:''}${ne?` · ${ne} événement${ne>1?'s':''} ajouté${ne>1?'s':''}`:''}${dl?` · ${dl} supprimé${dl>1?'s':''}`:''}`;
  if(err)toast('Synchro : '+err);else if(!o.quiet)toast('Synchronisé avec Calendrier et Rappels'+det+'.');else if(nr||ne||dl)toast('Mis à jour depuis Calendrier et Rappels'+det+'.')}
 function checkBridgeHash(){const h=location.hash;if(!h.startsWith('#sync='))return;let res=null;try{res=JSON.parse(b64d(h.slice(6)))}catch(e){try{res=JSON.parse(decodeURIComponent(h.slice(6)))}catch(x){}}
  history.replaceState(null,'',location.pathname+location.search+'#aujourdhui');if(res)applyBridge(res);else toast('Réponse de QG Sync illisible.')}
 window.addEventListener('storage',e=>{if(e.key===LS&&e.newValue){try{S=norm(JSON.parse(e.newValue));render()}catch(x){}}});
 const syncBtn=(lbl)=>canSync()?`<button class="btn ghost sm" data-act="apple-sync">${lbl}</button>`:agentOK?'':`<button class="btn ghost sm" data-act="bridge">${lbl}</button>`;
+/* ---------- compte Supabase : les mêmes données sur tous les appareils ---------- */
+const SB_URL='https://wspfnbihagzlwpzefpfi.supabase.co',SB_KEY='sb_publishable_w1HqdI560J5vXiCb3M7gOw_hG8AEqDG';
+let sb=null,sbUser=null,sbPushT=null,sbPushing=false,sbAgain=false,sbChan=null,sbMsg='';
+const DEV=(()=>{let d=lsGet('qgprepa-device');if(!d){d=nid();lsSet('qgprepa-device',d)}return d})();
+const localStore=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
+function sbInit(){if(!isGH()||!window.supabase)return;
+ try{sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'qgprepa-auth'}})}catch(e){sb=null;return}
+ sb.auth.onAuthStateChange((ev,session)=>{const u=session?session.user:null;if((u&&u.id)!==(sbUser&&sbUser.id)){sbUser=u;if(u)setTimeout(sbStart,0);else sbStop();setSyncLabel();render()}})}
+async function sbStart(){sbMsg='';
+ try{const {data,error}=await sb.from('qg_state').select('data').eq('user_id',sbUser.id).maybeSingle();if(error)throw error;
+  const remote=data&&data.data;
+  if(!remote||(remote.virgin&&!S.virgin)||(S.owner===sbUser.id&&(S.savedAt||0)>(remote.savedAt||0))){S.owner=sbUser.id;S.virgin=false;localStore();await sbPush(true)}
+  else{if(S.owner!==sbUser.id&&!S.virgin)lsSet('qgprepa-backup-'+Date.now(),JSON.stringify(S));
+   S=norm(JSON.parse(JSON.stringify(remote)));S.owner=sbUser.id;localStore();render();trayLater()}
+ }catch(e){sbMsg='Non synchronisé : '+(e.message||e)}
+ sbSub();setSyncLabel();render();if(typeof agentSoon==='function')agentSoon(500)}
+function sbStop(){if(sbChan){try{sb.removeChannel(sbChan)}catch(e){}sbChan=null}}
+async function sbPush(now){if(!sb||!sbUser||S.owner!==sbUser.id)return;if(!now){clearTimeout(sbPushT);sbPushT=setTimeout(()=>sbPush(true),1000);return}
+ if(sbPushing){sbAgain=true;return}sbPushing=true;const snap=JSON.parse(JSON.stringify(S));
+ try{const {error}=await sb.from('qg_state').upsert({user_id:sbUser.id,data:snap,device:DEV,updated_at:new Date().toISOString()});if(error)throw error;sbMsg=''}
+ catch(e){sbMsg='Non synchronisé : '+(e.message||e)}
+ sbPushing=false;setSyncLabel();if(sbAgain){sbAgain=false;sbPush(true)}}
+function sbApply(d){if(!d||(d.savedAt||0)<=(S.savedAt||0))return;S=norm(JSON.parse(JSON.stringify(d)));S.owner=sbUser.id;localStore();render();trayLater();if(typeof agentSoon==='function')agentSoon(800)}
+function sbSub(){sbStop();sbChan=sb.channel('qg-'+sbUser.id).on('postgres_changes',{event:'*',schema:'public',table:'qg_state',filter:'user_id=eq.'+sbUser.id},p=>{const n=p.new;if(n&&n.device!==DEV)sbApply(n.data)}).subscribe()}
+async function sbRefresh(){if(!sb||!sbUser)return;try{const {data}=await sb.from('qg_state').select('data').eq('user_id',sbUser.id).maybeSingle();if(data)sbApply(data.data)}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sbRefresh()});
+const frErr=m=>/Invalid login/i.test(m)?'E-mail ou mot de passe incorrect.':/not confirmed/i.test(m)?'Adresse pas encore confirmée : clique le lien reçu par e-mail.':/already registered/i.test(m)?'Ce compte existe déjà : connecte-toi.':/Password should/i.test(m)?'Mot de passe trop court (6 caractères minimum).':/rate limit/i.test(m)?'Trop d’essais : réessaie dans quelques minutes.':m;
+async function sbAuth(email,pw,create){if(!sb){toast('Service de compte indisponible.');return}
+ const r=create?await sb.auth.signUp({email,password:pw}):await sb.auth.signInWithPassword({email,password:pw});
+ if(r.error){toast(frErr(r.error.message));return}
+ if(create&&!r.data.session){sbMsg='Compte créé. Confirme ton adresse avec le lien reçu par e-mail (si la page qui s’ouvre affiche une erreur, ce n’est pas grave), puis connecte-toi ici.';render()}
+ else toast('Connecté.')}
+function accountBlock(){if(!isGH())return'';
+ if(!sb)return`<section><h3>Compte</h3><p class="small">Le service de compte n’a pas pu se charger (pas de connexion internet ?).</p></section>`;
+ if(sbUser)return`<section><h3>Compte</h3><p>Connecté : <b>${esc(sbUser.email)}</b>. Tes données sont les mêmes sur tous tes appareils, mises à jour en direct.</p>${sbMsg?`<p class="small">${esc(sbMsg)}</p>`:''}<button class="btn ghost" data-act="sb-out">Se déconnecter</button></section>`;
+ return`<section><h3>Compte</h3><p>Connecte-toi pour retrouver les mêmes données sur ton Mac, ton iPhone et partout.</p>${sbMsg?`<p class="small">${esc(sbMsg)}</p>`:''}
+ <form id="f-sb" class="form" style="margin:0"><label class="wide">E-mail<input name="email" type="email" required autocomplete="email"></label><label class="wide">Mot de passe<input name="pw" type="password" required minlength="6" autocomplete="current-password"></label>
+ <button class="btn" name="go" value="in">Se connecter</button><button class="btn ghost" name="go" value="up">Créer mon compte</button></form></section>`}
 const route=()=>{const h=location.hash.slice(1);return V[h]?h:'aujourdhui'};
 function render(){const dl=daysLeft(),wk=Math.floor(Math.max(0,dl)/7);
  $('#count').innerHTML=dl>0?`<span class="j">J-${dl}</span> · ${esc(S.set.cname)}`:`<span class="j">${dl===0?'Jour J':'Terminé'}</span>`;
@@ -662,7 +701,7 @@ const A={
  'ics':()=>{const k=dkey(),f=e=>pf==='all'||(pf==='DS'?(e.type==='DS'||e.type==='Concours blanc'):e.type===pf);const L=S.events.filter(e=>e.date>=k&&f(e));download('prepa-planning.ics',buildICS(L),'text/calendar');toast(L.length+' événements exportés : ouvre le fichier pour les ajouter à Calendrier.')},
  'rem-todos':()=>toReminders(S.todos.filter(t=>!t.done).map(t=>({t:(t.mat?t.mat+' · ':'')+t.t,at:(t.due||dkey())+' 08:00'}))),
  'rem-apple':()=>toReminders(upRem().map(r=>({t:r.t,at:r.at.replace('T',' ')}))),
- 'bridge':()=>bridgeSync(),
+ 'bridge':()=>bridgeSync(),'sb-out':async()=>{await sb.auth.signOut();sbMsg='';toast('Déconnecté. Tes données restent sur cet appareil.')},
  'apple-allow':()=>askFull(),'apple-sync':()=>syncApple({}),'apple-recal':()=>syncApple({forceCal:true,rem:false}),
  'zen':()=>zen(true),'zen-off':()=>zen(false),
  'p-dur':(id,b)=>setDur(b.dataset.k,b.dataset.v),
@@ -686,6 +725,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
 document.addEventListener('change',e=>{const t=e.target;if(t.id==='autoApple'){S.set.autoApple=t.checked;save();if(t.checked)syncApple({},true);return}if(t.classList.contains('p-custom')){setDur(t.dataset.k,t.value);return}if(t.id==='ef'){ef=t.value;$('#elist').innerHTML=eList();return}if(t.classList.contains('ed-on')){edPrev[+t.dataset.i].on=t.checked;return}if(t.classList.contains('ed-mat')){edPrev[+t.dataset.i].mat=t.value;return}if(e.target.classList.contains('p-mat')){P.mat=e.target.value;$$('.p-mat').forEach(s=>s.value=P.mat);trayLater()}});
 document.addEventListener('input',e=>{if(e.target.id==='tq'){tq=e.target.value;$('#tlist').innerHTML=tList()}if(e.target.id==='eq'){eq=e.target.value;$('#elist').innerHTML=eList()}});
 const F={
+ 'f-sb':d=>sbAuth(String(d.get('email')).trim(),String(d.get('pw')),d.get('go')==='up'),
  'f-pset':d=>{setDur('work',d.get('work'));setDur('brk',d.get('brk'));toast('Durées enregistrées.')},
  'f-quick':d=>{S.todos.push({id:nid(),t:d.get('t').trim(),mat:d.get('mat')||'',due:dkey(),prio:'normale',done:false,u:Date.now()});save();setTimeout(()=>$('#f-quick input')?.focus(),0)},
  'f-todo':d=>{S.todos.push({id:nid(),t:d.get('t').trim(),mat:d.get('mat'),due:d.get('due')||'',prio:d.get('prio'),done:false,u:Date.now()});save();toast('Tâche ajoutée.')},
@@ -701,10 +741,11 @@ const F={
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;
  if(f.classList.contains('evedit')){calDirty=true;const ev=find('events',f.dataset.id),d=new FormData(f);if(ev){Object.assign(ev,{date:d.get('date'),h:d.get('h')||'',type:d.get('type'),mat:d.get('mat'),label:d.get('label').trim(),plan:false,u:Date.now()})}editEv=null;save();toast('Planning modifié.');return}
  if(f.classList.contains('addstep')){const g=find('goals',f.dataset.goal),v=new FormData(f).get('s').trim();if(g&&v){g.steps.push({t:v,d:false});save();setTimeout(()=>$(`.addstep[data-goal="${CSS.escape(g.id)}"] input`)?.focus(),0)}return}
- F[f.id]?.(new FormData(f),f)});
+ let fd;try{fd=new FormData(f,e.submitter)}catch(x){fd=new FormData(f)}F[f.id]?.(fd,f)});
 window.addEventListener('hashchange',()=>{impArm=false;render();window.scrollTo(0,0)});
 
 checkBridgeHash();
+sbInit();
 render();
 agentStart();
 setInterval(tick,1000);setInterval(checkRem,15000);setTimeout(checkRem,11000);

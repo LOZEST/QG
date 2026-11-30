@@ -25,33 +25,28 @@ Pour les transférer : **Réglages → Copier mes données**, puis **Restaurer**
 - Khôlles du groupe 2, DS de TSI 1, concours blancs, créneaux SI du groupe A (2026-2027).
 - Survole une ligne puis **Modifier** pour changer la date, l'heure, le type, la matière ou le détail. **Ajouter un événement** en bas de la page.
 
-## Relier à Calendrier (Apple)
+## Synchro avec Calendrier et Rappels (dans les deux sens)
 
-1. Dans **Planning**, choisis le filtre (Tout, Khôlles ou DS), puis **Exporter vers Calendrier**.
-2. Ouvre le fichier `prepa-planning.ics` téléchargé : Calendrier propose de l'importer. Choisis **Nouveau calendrier** → « Prépa ».
-3. Alertes incluses : 30 min avant une khôlle, la veille à 18 h pour un DS sans heure.
+La synchro passe par **QG Sync**, une petite app Mac (dossier `mac/`) qui fait le lien entre le site, le calendrier « Prépa » et la liste « Prépa » de Rappels.
 
-Après de grosses modifications du planning, supprime le calendrier « Prépa » dans Calendrier et refais l'import pour éviter les doublons.
+### Installer QG Sync (une seule fois)
 
-## Relier à Rappels (Apple)
+1. Ouvre le dossier `mac/` du dépôt et double-clique **Installer QG Sync.command**.
+   Si macOS bloque : clic droit → **Ouvrir**, ou dans Terminal :
+   `bash ~/Documents/GitHub/QG/mac/"Installer QG Sync.command"`
+2. QG Sync s'ouvre une fois : accepte les accès à **Calendrier** et **Rappels**.
 
-Le site envoie tes tâches et rappels à un raccourci de l'app **Raccourcis**. À créer une seule fois :
+### Synchroniser
 
-1. Ouvre **Raccourcis** → **+** (nouveau raccourci), nomme-le exactement **`QG Rappels`**.
-2. Ajoute l'action **Scinder le texte** : texte = *Entrée du raccourci*, séparateur = *Nouvelles lignes*.
-3. Ajoute **Répéter avec chaque élément** sur le résultat (*Texte scindé*).
-4. Dans la boucle, ajoute :
-   - **Scinder le texte** : texte = *Élément de répétition*, séparateur = *Personnalisé* → `|`
-   - **Obtenir l'élément de la liste** : *Premier élément* (c'est le titre)
-   - **Obtenir l'élément de la liste** : *Dernier élément* de *Texte scindé* (c'est la date)
-   - **Ajouter un nouveau rappel** : titre = premier élément, liste = « Prépa » (crée-la avant dans Rappels), **Alerte** = dernier élément.
-5. Dans les réglages du raccourci (ⓘ), coche **Recevoir** → *Texte*.
+Bouton **Synchroniser** (Réglages, Planning, Tâches ou Rappels). Safari demande la première fois s'il peut ouvrir « QG Sync » : accepte. Le site se rouvre avec tout à jour.
 
-Ensuite :
-- **Tâches → Envoyer vers Rappels** envoie toutes les tâches à faire, avec une alerte à 8 h le jour prévu.
-- **Rappels → Envoyer vers Rappels d'Apple** envoie les rappels à venir avec leur heure.
+Ce qui se synchronise, dans les deux sens :
+- **Rappels** (liste « Prépa ») ↔ tâches et rappels : ajouts, titres, dates, cases cochées, suppressions.
+- **Calendrier** (calendrier « Prépa ») ↔ planning : khôlles, DS, événements ajoutés, déplacés ou supprimés.
+- En cas de modification des deux côtés, la plus récente gagne.
 
-Le site envoie une ligne par élément, au format `titre|AAAA-MM-JJ HH:MM`.
+Les tâches ajoutées dans Rappels arrivent sans matière : tu peux la choisir ensuite dans le site.
+Le dossier `raccourci/` n'est plus nécessaire ; tu peux le supprimer.
 
 ## Notes et École Directe
 

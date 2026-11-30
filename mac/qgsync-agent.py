@@ -14,7 +14,14 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = 47800
 STATE = os.path.join(HERE, 'state.json')
-SCRIPT = os.path.join(HERE, 'qgsync.js')
+REPO = os.environ.get('QG_REPO', '')  # dossier du dépôt : les mises à jour s'appliquent sans réinstaller
+
+
+def pick(rel, local):
+    p = os.path.join(REPO, rel) if REPO else ''
+    if p and os.access(p, os.R_OK):
+        return p
+    return os.path.join(HERE, local)
 LOCK = threading.Lock()
 ORIGINS = {'https://lozest.github.io', 'http://localhost:47800', 'http://127.0.0.1:47800'}
 
@@ -24,7 +31,7 @@ def run_sync(data):
     try:
         with os.fdopen(fd, 'w', encoding='utf-8') as f:
             json.dump(data, f, ensure_ascii=False)
-        r = subprocess.run([os.environ.get('QG_OSA', '/usr/bin/osascript'), '-l', 'JavaScript', SCRIPT, '--file', path],
+        r = subprocess.run([os.environ.get('QG_OSA', '/usr/bin/osascript'), '-l', 'JavaScript', pick('mac/qgsync.js', 'qgsync.js'), '--file', path],
                            capture_output=True, text=True, timeout=170)
         lines = [l for l in r.stdout.strip().splitlines() if l.strip()]
         if lines:
@@ -88,7 +95,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(403, {'err': 'origine refusée'})
         p = self.path.split('?')[0]
         if p == '/ping':
-            return self.send(200, {'ok': True, 'v': 2})
+            return self.send(200, {'ok': True, 'v': 3, 'repo': bool(REPO) and os.access(os.path.join(REPO, 'index.html'), os.R_OK)})
         if p == '/state':
             try:
                 with open(STATE, encoding='utf-8') as f:
@@ -97,7 +104,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, {})
         if p in ('/', '/index.html'):
             try:
-                with open(os.path.join(HERE, 'index.html'), 'rb') as f:
+                with open(pick('index.html', 'index.html'), 'rb') as f:
                     return self.send(200, f.read(), 'text/html; charset=utf-8')
             except OSError:
                 return self.send(404, 'introuvable', 'text/plain; charset=utf-8')

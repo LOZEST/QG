@@ -3,6 +3,7 @@
 set -e
 cd "$(dirname "$0")"
 SUP="$HOME/Library/Application Support/QG Sync"
+REPO="$(cd .. && pwd)"
 AGENT="$HOME/Library/LaunchAgents/fr.qgprepa.agent.plist"
 APP="$HOME/Applications/QG Sync.app"
 PB=/usr/libexec/PlistBuddy
@@ -35,6 +36,7 @@ cat > "$AGENT" <<PLIST
 <plist version="1.0"><dict>
   <key>Label</key><string>fr.qgprepa.agent</string>
   <key>ProgramArguments</key><array><string>/usr/bin/python3</string><string>$SUP/qgsync-agent.py</string></array>
+  <key>EnvironmentVariables</key><dict><key>QG_REPO</key><string>$REPO</string></dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>StandardErrorPath</key><string>$SUP/agent.log</string>

@@ -86,12 +86,17 @@ function syncRems(D, out) {
 function syncCal(D, out) {
   const C = Application('Calendar'), cals = {};
   const names = Array.from(new Set((D.calNames || CALS).concat((D.events || []).map(s => s.cal))));
+  if (D.reset) { // grand ménage : on repart de calendriers vides (une seule commande par calendrier)
+    for (const n of names.concat([LEGACY])) { const c = getCal(C, n, false); if (c) { try { C.delete(c); } catch (e) {} } }
+    out.reset = true;
+  }
   for (const n of names) cals[n] = getCal(C, n, true);
   const leg = names.indexOf(LEGACY) < 0 ? getCal(C, LEGACY, false) : null; if (leg) cals[LEGACY] = leg;
-  const from = new Date(); from.setHours(0, 0, 0, 0); from.setDate(from.getDate() - 7); from.setMinutes(-1);
+  const from = D.from ? P(D.from + 'T00:00') : (() => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - 7); return d; })(); from.setMinutes(-1);
+  const to = D.to ? P(D.to + 'T00:00') : new Date(from.getTime() + 60 * 864e5);
   const items = {};
   for (const cn in cals) {
-    const W = cals[cn].events.whose({ startDate: { '>': from } }), refs = W(), n = refs.length; if (!n) continue;
+    const W = cals[cn].events.whose({ _and: [{ startDate: { '>': from } }, { startDate: { '<': to } }] }), refs = W(), n = refs.length; if (!n) continue;
     const su = W.summary(), st = W.startDate(), en = W.endDate(), ad = W.alldayEvent(), de = W.description(), lo = W.location(), md = W.stampDate();
     for (let i = 0; i < n; i++) {
       let k = keyOf(de[i]), mod = md[i];
@@ -125,7 +130,7 @@ function syncCal(D, out) {
         const r = it.ref, ns = P(s.start), ne = P(s.end);
         if (it.title !== s.title) { r.summary = s.title; it.title = s.title; }
         if (it.allDay !== !!s.allDay) { r.alldayEvent = !!s.allDay; it.allDay = !!s.allDay; }
-        if (T(it.start) !== ns.getTime() || T(it.end) !== ne.getTime()) {
+        if (T(it.start) !== ns.getTime() || (!s.allDay && T(it.end) !== ne.getTime())) {
           r.endDate = new Date(Math.max(T(it.end), ne.getTime())); r.startDate = ns; r.endDate = ne; it.start = ns; it.end = ne;
         }
         if (it.loc !== (s.loc || '')) { r.location = s.loc || ''; it.loc = s.loc || ''; }

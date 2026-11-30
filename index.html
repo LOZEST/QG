@@ -563,14 +563,14 @@ const evTitle=e=>`${e.type==='Colle'?'Khôlle':e.type} ${e.type==='SI'?'':e.mat|
 function evApple(e){const loc=(String(e.label).match(/salle\s+(\S+)/i)||[])[1];
  if(e.h){const s=new Date(e.date+'T'+e.h),en=new Date(s.getTime()+(e.type==='SI'?110:e.type==='DS'?180:60)*6e4);return{start:localISO(s),end:localISO(en),allDay:false,loc:loc?'Salle '+loc:'',alarm:(e.type==='Colle'||e.type==='DS')?-30:null}}
  return{start:e.date+'T00:00',end:dkey(addDays(1,new Date(e.date+'T12:00')))+'T00:00',allDay:true,loc:'',alarm:(e.type==='DS'||e.type==='Concours blanc')?-360:null}}
-const from30=()=>dkey(addDays(-7));
+const from30=()=>dkey(addDays(-7)),to35=()=>dkey(addDays(35));const CALV=2;
 const b64e=t=>btoa(unescape(encodeURIComponent(t))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const b64d=b=>{b=b.replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';return decodeURIComponent(escape(atob(b)))};
-function applePayload(){const f=from30(),tb=S.tomb||[];
+function applePayload(){const f=from30(),t=to35(),tb=S.tomb||[],reset=S.calV!==CALV;
  const rems=S.todos.filter(t=>!t.done||t.ap).map(t=>({key:akey('todos',t),list:L_T,title:t.t,due:t.due?t.due+'T08:00':'',done:!!t.done,u:t.u||0,synced:!!t.ap}))
   .concat(S.rem.filter(r=>!r.off||r.ap).map(r=>({key:akey('rem',r),list:L_R,title:r.t,due:r.at,done:!!r.off,u:r.u||0,synced:!!r.ap})));
- const events=S.events.filter(e=>e.date>=f).map(e=>{const a=evApple(e);return{key:akey('events',e),cal:calOf(e),title:evTitle(e),start:a.start,end:a.end,allDay:a.allDay,loc:a.loc,desc:e.label||'',alarm:a.alarm,u:e.u||0,synced:!!e.ap}});
- return{rems,events,remLists:[L_T,L_R],calNames:[CAL_E,CAL_D,CAL_A],delRems:tb.filter(t=>t.c==='r').map(t=>t.key),delEvents:tb.filter(t=>t.c==='e').map(t=>t.key)}}
+ const events=S.events.filter(e=>e.date>=f&&e.date<t).map(e=>{const a=evApple(e);return{key:akey('events',e),cal:calOf(e),title:evTitle(e),start:a.start,end:a.end,allDay:a.allDay,loc:a.loc,desc:e.label||'',alarm:a.alarm,u:e.u||0,synced:!reset&&!!e.ap}});
+ return{rems,events,from:f,to:t,reset,remLists:[L_T,L_R],calNames:[CAL_E,CAL_D,CAL_A],delRems:tb.filter(t=>t.c==='r').map(t=>t.key),delEvents:reset?[]:tb.filter(t=>t.c==='e').map(t=>t.key)}}
 /* agent local : synchro automatique sans bouton */
 const AGENT=location.port==='47800'?location.origin:'http://127.0.0.1:47800';let agentOK=null,agentWas=null,agentBusy=false,agentAgain=false,agentT=null;
 const isGH=()=>typeof claude==='undefined';
@@ -618,7 +618,8 @@ function applyBridge(res,o={}){let nr=0,ne=0,dl=0,ch=0;const tb=new Set((S.tomb|
   for(const a of res.events){seen.add(a.key);const x=M.get(a.key);
    if(!x){if(tb.has(a.key))continue;S.events.push(evFromApple(a,{id:nid(),k:a.key}));ne++;continue}
    if(!x.ap||x.k!==a.key)ch++;x.k=a.key;x.ap=true;if(a.mod>(x.u||0)){const b=JSON.stringify([x.date,x.h,x.type,x.mat,x.label]);evFromApple(a,x);if(JSON.stringify([x.date,x.h,x.type,x.mat,x.label])!==b)ch++}}
-  for(const[key,x]of M)if(x.ap&&x.date>=f&&!seen.has(key)){S.events=S.events.filter(y=>y!==x);dl++}}
+  if(res.reset){S.calV=CALV;for(const x of S.events)if(!seen.has(akey('events',x)))x.ap=false;ch++}
+  else{const t=to35();for(const[key,x]of M)if(x.ap&&x.date>=f&&x.date<t&&!seen.has(key)){S.events=S.events.filter(y=>y!==x);dl++}}}
  const sent=new Set(o.sent||(S.tomb||[]).map(t=>t.key));S.tomb=(S.tomb||[]).filter(t=>!sent.has(t.key));S.lastBridge=Date.now();
  if(nr||ne||dl||ch||!o.quiet)save({noAgent:true});
  const err=(res.err||[])[0],det=`${nr?` · ${nr} nouveau${nr>1?'x':''} rappel${nr>1?'s':''}`:''}${ne?` · ${ne} événement${ne>1?'s':''} ajouté${ne>1?'s':''}`:''}${dl?` · ${dl} supprimé${dl>1?'s':''}`:''}`;

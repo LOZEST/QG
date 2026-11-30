@@ -5,10 +5,11 @@ Le site QG Prépa lui parle sur http://127.0.0.1:47800 :
   GET  /ping   → l'agent est là
   GET  /state  → dernière copie des données du site (pour la retrouver dans un autre navigateur)
   POST /sync   → {"state": …, "apple": …} : garde l'état, synchronise avec Calendrier et Rappels, renvoie le résultat
+  POST /notes  → {"src": "ed" | "plus", …} : récupère les notes (identifiants lus dans le trousseau, voir qg_notes.py)
   GET  /       → sert le site lui-même (http://localhost:47800)
 Seuls le site GitHub (lozest.github.io) et localhost peuvent l'utiliser.
 """
-import json, os, subprocess, tempfile, threading, time
+import importlib.util, json, os, subprocess, tempfile, threading, time
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -23,6 +24,21 @@ def pick(rel, local):
         return p
     return os.path.join(HERE, local)
 LOCK = threading.Lock()
+NOTES_LOCK = threading.Lock()
+NOTES_STORE = {}  # sessions École Directe / +PLUS en cours (mémoire seulement)
+_notes = {'mod': None, 'key': None}
+
+
+def notes_module():
+    """Charge qg_notes.py (celui du dépôt s'il existe) et le recharge quand il change."""
+    p = pick('mac/qg_notes.py', 'qg_notes.py')
+    key = (p, os.path.getmtime(p))
+    if _notes['key'] != key:
+        spec = importlib.util.spec_from_file_location('qg_notes', p)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _notes['mod'], _notes['key'] = mod, key
+    return _notes['mod']
 ORIGINS = {'https://lozest.github.io', 'http://localhost:47800', 'http://127.0.0.1:47800'}
 
 
@@ -95,7 +111,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(403, {'err': 'origine refusée'})
         p = self.path.split('?')[0]
         if p == '/ping':
-            return self.send(200, {'ok': True, 'v': 3, 'repo': bool(REPO) and os.access(os.path.join(REPO, 'index.html'), os.R_OK)})
+            return self.send(200, {'ok': True, 'v': 4, 'notes': True, 'repo': bool(REPO) and os.access(os.path.join(REPO, 'index.html'), os.R_OK)})
         if p == '/state':
             try:
                 with open(STATE, encoding='utf-8') as f:
@@ -113,7 +129,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.origin_ok():
             return self.send(403, {'err': 'origine refusée'})
-        if self.path.split('?')[0] != '/sync':
+        if self.path.split('?')[0] not in ('/sync', '/notes'):
             return self.send(404, {'err': 'inconnu'})
         if 'application/json' not in (self.headers.get('Content-Type') or ''):
             return self.send(415, {'err': 'JSON attendu'})
@@ -122,6 +138,15 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(n).decode('utf-8') or '{}')
         except (ValueError, UnicodeDecodeError):
             return self.send(400, {'err': 'données illisibles'})
+        if self.path.split('?')[0] == '/notes':
+            if not isinstance(body, dict):
+                return self.send(400, {'err': 'données illisibles'})
+            with NOTES_LOCK:
+                try:
+                    res = notes_module().run(body, NOTES_STORE)
+                except Exception as e:
+                    res = {'err': f'Module des notes indisponible ({type(e).__name__}).'}
+            return self.send(200, res)
         res = {}
         st = body.get('state')
         if isinstance(st, dict):

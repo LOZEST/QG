@@ -51,14 +51,41 @@ Au premier lancement, chacun choisit son groupe de khôlle (1 à 11) et son grou
 ## Widgets (iPhone, iPad, Mac)
 
 1. Installer l'app gratuite **Scriptable** sur l'iPhone.
-2. Copier le code de `widgets/qg-widget.js` (bouton dans Réglages → Widgets), créer un script dans Scriptable et le coller.
-3. Lancer le script une fois pour se connecter (le mot de passe n'est pas enregistré).
-4. Ajouter un widget Scriptable (petit, moyen, grand ou écran verrouillé) et choisir ce script. Paramètre facultatif du widget moyen : `taches` ou `planning`.
-5. Sur Mac (macOS 14+) : clic droit sur le bureau → Modifier les widgets → widgets de l'iPhone.
+2. Copier le code de `widgets/qg-widget.js` (bouton dans Réglages → Widgets), créer un script dans Scriptable, le coller et le laisser à la racine (pas dans un dossier).
+3. Lancer le script une fois pour se connecter (le mot de passe n'est pas enregistré, seul un jeton reste dans le trousseau).
+4. Ajouter autant de widgets Scriptable que voulu (petit, moyen, grand, écran verrouillé), choisir ce script et écrire un mot dans « Parameter » :
 
-## Notes et École Directe
+| Parameter | Widget |
+|---|---|
+| (vide) | résumé : compte à rebours, tâches du jour, prochains événements |
+| `taches` | tâches du jour ; toucher une tâche la coche |
+| `planning` | prochaines khôlles et DS |
+| `focus` | minutes de focus du jour, série, boutons 25/45/60/90 (`focus-45` : durée au choix) |
+| `ds` | compte à rebours jusqu'au prochain DS |
+| `semaine` | les 7 prochains jours |
+| `erreur` | une erreur du carnet à revoir ; toucher ouvre la révision |
+| `serie` | jours de travail en carrés (style calendrier de contributions) |
+| `notes` | moyenne générale et par matière |
+| `objectifs` | avancement des objectifs |
+| `annee` | journée, semaine et année de prépa en barres |
+| `motivation` | une phrase qui change à chaque mise à jour |
+| `surprise` | un widget différent à chaque mise à jour |
 
-**Notes → Importer depuis École Directe** : copie le tableau de notes sur École Directe, colle-le, vérifie l'aperçu, puis importe.
+5. Lancer le script dans Scriptable ouvre une mini-app : cocher une tâche, en ajouter une, réviser une erreur (« Je savais » / « À revoir »), lancer un focus, voir un aperçu de chaque widget. Les changements arrivent tout de suite sur le site (et dans Rappels si QG Sync tourne).
+6. Sur Mac (macOS 14+) : clic droit sur le bureau → Modifier les widgets → widgets de l'iPhone (même compte iCloud, iPhone à proximité).
+
+Le site ouvre directement le minuteur en plein écran avec `#focus` (ou `#focus-60` pour 60 min).
+
+## Notes : École Directe et +PLUS
+
+**Automatique (avec QG Sync sur le Mac)** : double-clique **mac/Identifiants notes.command**. Il demande l'identifiant puis le mot de passe (tapé à l'aveugle) d'École Directe et de +PLUS, les range dans le trousseau du Mac et met QG Sync à jour. Les identifiants ne sont jamais écrits dans le dépôt ni envoyés au site : seul QG Sync les lit, sur ce Mac.
+Ensuite, **Notes → Récupérer automatiquement** : « École Directe » ou « +PLUS » montre les nouvelles notes, à vérifier avant import. La case « Chaque jour… » importe seule les nouvelles notes d'École Directe une fois par jour.
+- École Directe peut poser une question de sécurité la première fois : elle s'affiche sur le site, QG Sync retient la réponse.
+- +PLUS peut demander un code de vérification : un champ s'affiche sur le site.
+- École Directe n'a pas d'accès officiel pour ça : si leur site change, la récupération peut casser. La version de leur API se règle avec la variable `QG_ED_VERSION`.
+- Pour effacer les identifiants : Trousseaux d'accès → chercher « QG Prépa ».
+
+**À la main** : Notes → Coller un tableau de notes : copie le tableau de notes, colle-le, vérifie l'aperçu, puis importe.
 
 ## Carnet d'erreurs
 

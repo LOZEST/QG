@@ -11,7 +11,7 @@ LSR=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.
 
 echo "1/4  Copie des fichiers…"
 mkdir -p "$SUP" "$HOME/Library/LaunchAgents" "$HOME/Applications"
-cp qgsync.js qgsync-agent.py "$SUP/"
+cp qgsync.js qgsync-agent.py qg_notes.py "$SUP/"
 cp ../index.html "$SUP/index.html"
 
 echo "2/4  App de secours (lien qgsync://)…"

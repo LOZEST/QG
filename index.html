@@ -378,6 +378,52 @@ function parseED(txt){const out=[];let cur='';
    const v=parseFloat(g[1].replace(',','.')),mx=g[2]?parseFloat(g[2].replace(',','.')):20,c=g[3]?parseFloat(g[3].replace(',','.')):1;
    if(mx>0&&v<=mx)out.push({mat:cur,v,max:mx,coef:c,on:true})}}
  return out}
+
+/* ---------- notes automatiques : École Directe et +PLUS, par QG Sync (identifiants dans le trousseau du Mac) ---------- */
+let nt={busy:'',msg:'',need:null,prev:[],pages:[],src:''},ntTried=0;
+const mapMat=raw=>{const m=SUBJ.find(([r])=>r.test(raw||''));if(m)return S.set.subjects.find(s=>s.toLowerCase()===m[1].toLowerCase())||m[1];const t=String(raw||'').trim().toLowerCase();return t?t[0].toUpperCase()+t.slice(1):'Autre'};
+const mapType=t=>/surveill|\bds\b/i.test(t)?'DS':/colle|kh[oô]lle|oral/i.test(t)?'Colle':/maison|\bdm\b/i.test(t)?'DM':/concours|blanc/i.test(t)?'Concours blanc':/interro|contr[ôo]le|test/i.test(t)?'Interro':'Autre';
+const hasK=k=>S.grades.some(g=>g.k===k)||(S.set.ntSkip||[]).includes(k);
+const skipK=L=>{if(L.length)S.set.ntSkip=(S.set.ntSkip||[]).concat(L.map(g=>g.k)).slice(-500)};
+function parsePlus(pages){const out=[],seen=new Set();
+ for(const p of pages){let cur='';
+  for(const line of String(p.text||'').split('\n')){const m=SUBJ.find(([r])=>r.test(line));if(m)cur=mapMat(m[1]);if(!cur)continue;
+   const dm=line.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/),date=dm?`${dm[3].length===2?'20'+dm[3]:dm[3]}-${pad(+dm[2])}-${pad(+dm[1])}`:'';
+   for(const c of line.replace(/\d{1,2}\/\d{1,2}\/\d{2,4}/g,' ').split('\t')){const g=c.trim().match(/^(\d{1,2}(?:[.,]\d{1,2})?)(?:\s*\/\s*(\d{1,3}))?$/);if(!g)continue;
+    const v=parseFloat(g[1].replace(',','.')),mx=g[2]?+g[2]:20;if(!(mx>0)||v>mx)continue;const k='plus:'+[date,cur,v,mx].join('|');if(seen.has(k))continue;seen.add(k);
+    out.push({k,mat:cur,v,max:mx,coef:1,type:'Colle',date:date||dkey(),label:p.title||'+PLUS',on:true})}}}
+ return out}
+function addGrades(L){for(const g of L)S.grades.push({id:nid(),k:g.k,mat:g.mat,v:g.v,max:g.max,coef:g.coef,type:g.type,date:g.date||dkey(),label:g.label||''})}
+const SRC={ed:'École Directe',plus:'+PLUS'};
+async function notesGet(src,extra,quiet){if(nt.busy)return;nt.busy=src;nt.msg='';if(!quiet)render();let j;ntTried=Date.now();
+ try{const r=await fetch(AGENT+'/notes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({src,...(extra||{})})});j=await r.json()}
+ catch(e){j={err:'QG Sync ne répond pas : il doit tourner sur ton Mac.'}}
+ nt.busy='';nt.src=src;nt.need=null;
+ if(j.need==='qcm'||j.need==='code'){nt.need=j;if(quiet)toast(SRC[src]+' pose une question de sécurité : ouvre Notes pour répondre.')}
+ else if(j.err){nt.msg=j.err;if(quiet&&j.need!=='creds')toast(j.err)}
+ else if(j.ok&&src==='ed'){const L=(j.grades||[]).filter(g=>!hasK(g.k)).map(g=>({...g,mat:mapMat(g.mat),type:mapType(g.type),on:!g.ns}));S.set.notesAt=Date.now();
+  if(quiet){const add=L.filter(g=>g.on);addGrades(add);skipK(L.filter(g=>!g.on));if(add.length)toast(add.length+(add.length>1?' nouvelles notes':' nouvelle note')+' d’École Directe.')}
+  else{nt.prev=L;nt.pages=[];nt.msg=L.length?'':'Aucune nouvelle note sur École Directe.'}save()}
+ else if(j.ok&&src==='plus'){nt.pages=j.pages||[];nt.prev=parsePlus(nt.pages).filter(g=>!hasK(g.k));
+  nt.msg=nt.prev.length?'':`Connecté à +PLUS (${nt.pages.length} page${nt.pages.length>1?'s':''} lue${nt.pages.length>1?'s':''}), mais aucune nouvelle note reconnue. Regarde « Pages lues » ci-dessous.`}
+ render()}
+function notesAuto(){if(S.set.autoNotes&&agentV>=4&&!nt.busy&&!nt.need&&document.visibilityState==='visible'&&Date.now()-(S.set.notesAt||0)>20*36e5&&Date.now()-ntTried>36e5)notesGet('ed',{},true)}
+function notesBlock(){let h='<section class="nauto"><h3>Récupérer automatiquement</h3>';
+ if(!isGH())h+='<p class="small">Disponible sur ton site GitHub ou sur localhost:47800, avec QG Sync sur ton Mac.</p>';
+ else if(!agentOK)h+='<p class="small">Il faut QG Sync qui tourne sur ton Mac (voir Réglages). Depuis le téléphone, les notes récupérées par le Mac arrivent toutes seules.</p>';
+ else if(agentV<4)h+='<p class="small">Mets QG Sync à jour : double-clique sur « Identifiants notes.command » dans le dossier mac du dépôt.</p>';
+ else{const b=nt.busy;h+=`<p class="small" style="margin:0 0 10px">Tes identifiants restent dans le trousseau du Mac. Pour les ranger ou les changer : « Identifiants notes.command » dans le dossier mac du dépôt.</p>
+  <div class="row2"><button class="btn" data-act="nt-get" data-src="ed"${b?' disabled':''}>${b==='ed'?'Connexion…':'École Directe'}</button><button class="btn ghost" data-act="nt-get" data-src="plus"${b?' disabled':''}>${b==='plus'?'Connexion…':'+PLUS'}</button></div>
+  <label style="flex-direction:row;align-items:center;gap:10px;color:var(--ink);font-size:14px;margin:12px 0 4px;cursor:pointer"><input type="checkbox" id="autoNotes" style="width:18px;height:18px;min-height:0;flex:none;accent-color:var(--ink)"${S.set.autoNotes?' checked':''}> Chaque jour, importer seul les nouvelles notes d’École Directe</label>
+  ${S.set.notesAt?`<p class="small">Dernière récupération : ${esc(fwhen(S.set.notesAt))}</p>`:''}`}
+ if(nt.msg)h+=`<p class="small">${esc(nt.msg)}</p>`;
+ if(nt.need&&nt.need.need==='qcm')h+=`<p><b>${esc(SRC[nt.src])} :</b> ${esc(nt.need.question)}</p><div class="row2">${nt.need.choices.map((c,i)=>`<button class="btn ghost" data-act="nt-ans" data-i="${i}">${esc(c)}</button>`).join('')}</div><p class="small">QG Sync retient ta réponse : la question ne revient normalement plus.</p>`;
+ if(nt.need&&nt.need.need==='code')h+=`<form id="f-ntcode" class="form"><label>${esc(nt.need.question)}<input name="code" inputmode="numeric" autocomplete="one-time-code" required></label><button class="btn">Valider</button></form>`;
+ if(nt.prev.length)h+=`<p class="small">${nt.prev.length} nouvelle${nt.prev.length>1?'s':''} note${nt.prev.length>1?'s':''} trouvée${nt.prev.length>1?'s':''} sur ${esc(SRC[nt.src])}. Vérifie avant d’importer.</p>
+  <table><thead><tr><th></th><th>Date</th><th>Matière</th><th>Devoir</th><th class="num">Note</th><th class="num">Coef</th></tr></thead><tbody>${nt.prev.map((g,i)=>`<tr><td><input type="checkbox" class="nt-on" data-i="${i}"${g.on?' checked':''} aria-label="Garder"></td><td>${esc(fdate(g.date))}</td><td><select class="nt-mat" data-i="${i}" aria-label="Matière">${subjOpts(g.mat)}${S.set.subjects.includes(g.mat)?'':`<option selected>${esc(g.mat)}</option>`}</select></td><td>${esc(g.label||g.type)}${g.ns?' <span class="small">(non significative)</span>':''}</td><td class="num">${esc(fmtN(g.v).replace(',00',''))}/${esc(g.max)}</td><td class="num">${esc(g.coef)}</td></tr>`).join('')}</tbody></table>
+  <div class="row2"><button class="btn" data-act="nt-import">Importer la sélection</button><button class="btn ghost" data-act="nt-cancel">Annuler</button></div>`;
+ if(nt.src==='plus'&&nt.pages.length)h+=`<details><summary>Pages lues sur +PLUS (${nt.pages.length})</summary>${nt.pages.map(p=>`<p class="small"><b>${esc(p.title||'Sans titre')}</b> · ${esc(p.url)}</p>`).join('')}</details>`;
+ return h+'</section>'}
 V.notes=()=>{const by={};let tw=0,tc=0;for(const g of S.grades){const n=g.v/g.max*20,c=+g.coef||0;(by[g.mat]=by[g.mat]||{w:0,c:0,n:0});by[g.mat].w+=n*c;by[g.mat].c+=c;by[g.mat].n++;tw+=n*c;tc+=c}
  const mats=Object.keys(by).sort();const all=tc?tw/tc:null;
  return`<h1>Notes</h1><div class="avg"><h3>Moyenne générale</h3><span class="huge">${fmtN(all)}</span> <span class="small">/20 · ${S.grades.length} note${S.grades.length>1?'s':''}</span></div>
@@ -385,7 +431,7 @@ V.notes=()=>{const by={};let tw=0,tc=0;for(const g of S.grades){const n=g.v/g.ma
  <form id="f-grade" class="form"><label>Matière<select name="mat">${subjOpts()}</select></label><label>Note<input name="v" type="number" step="0.25" min="0" required inputmode="decimal"></label>
  <label>Sur<input name="max" type="number" value="20" min="1" step="any"></label><label>Coef<input name="coef" type="number" value="1" min="0" step="0.5"></label>
  <label>Type<select name="type"><option>DS</option><option>Colle</option><option>DM</option><option>Concours blanc</option><option>Interro</option></select></label><label>Date<input type="date" name="date" value="${dkey()}"></label><button class="btn">Ajouter</button></form></div>
- <details${edPrev.length?' open':''} style="margin-bottom:24px"><summary>Importer depuis École Directe</summary><p class="small" style="margin:0 0 10px">Sur École Directe, ouvre Notes, sélectionne le tableau, copie-le et colle-le ici. Vérifie l’aperçu avant d’importer.</p>
+ ${notesBlock()}<details${edPrev.length?' open':''} style="margin-bottom:24px"><summary>Coller un tableau de notes</summary><p class="small" style="margin:0 0 10px">Sur École Directe, ouvre Notes, sélectionne le tableau, copie-le et colle-le ici. Vérifie l’aperçu avant d’importer.</p>
  <textarea id="ed" placeholder="Colle ici le tableau de notes">${esc(edTxt)}</textarea><div class="row2"><button class="btn ghost" data-act="ed-parse">Analyser</button></div>
  ${edPrev.length?`<table><thead><tr><th></th><th>Matière</th><th class="num">Note</th><th class="num">Coef</th></tr></thead><tbody>${edPrev.map((g,i)=>`<tr><td><input type="checkbox" class="ed-on" data-i="${i}"${g.on?' checked':''} aria-label="Garder"></td><td><select class="ed-mat" data-i="${i}">${subjOpts(g.mat)}</select></td><td class="num">${esc(fmtN(g.v).replace(',00',''))}/${esc(g.max)}</td><td class="num">${esc(g.coef)}</td></tr>`).join('')}</tbody></table>
  <div class="row2"><button class="btn" data-act="ed-import">Importer la sélection</button><button class="btn ghost" data-act="ed-cancel">Annuler</button></div>`:''}</details>
@@ -393,11 +439,8 @@ V.notes=()=>{const by={};let tw=0,tc=0;for(const g of S.grades){const n=g.v/g.ma
 
 let impArm=false;
 V.reglages=()=>`<h1>Réglages</h1><div class="cols">${accountBlock()}<section><h3>Mes groupes (TSI 1)</h3><p class="small" style="margin:0 0 10px">Change le planning des khôlles et du SI. Tes ajouts et modifications à la main sont gardés.</p>${groupForm('f-groups','Enregistrer')}</section>
- <form id="f-set"><h3>Concours</h3>
- <label>Nom<input name="cname" value="${esc(S.set.cname)}" placeholder="les écrits des concours"></label><br><label>Date<input type="date" name="concours" value="${esc(S.set.concours)}" required></label><br><button class="btn">Enregistrer</button></form>
- <form id="f-pset"><h3>Minuteur</h3><label>Travail (min)<input name="work" type="number" min="1" max="240" value="${S.set.work}"></label><label>Pause (min)<input name="brk" type="number" min="1" max="60" value="${S.set.brk}"></label><button class="btn">Enregistrer</button></form>
  <form id="f-subj"><h3>Matières</h3><label>Une par ligne<textarea name="s" rows="7">${esc(S.set.subjects.join('\n'))}</textarea></label><br><button class="btn">Enregistrer</button></form>
- <section><h3>Widgets iPhone et Mac</h3><p class="small" style="margin:0 0 10px">1. Installe l’app gratuite <b>Scriptable</b> sur ton iPhone. 2. Copie le code ci-dessous, crée un script dans Scriptable (+) et colle-le. 3. Lance-le une fois pour te connecter. 4. Ajoute un widget Scriptable sur ton écran d’accueil et choisis ce script. Sur le Mac (macOS 14 ou plus) : clic droit sur le bureau → Modifier les widgets → widgets de l’iPhone.</p>
+ <section><h3>Widgets iPhone et Mac</h3><p class="small" style="margin:0 0 10px">1. Installe l’app gratuite <b>Scriptable</b> sur ton iPhone. 2. Copie le code ci-dessous, crée un script dans Scriptable (+) et colle-le. 3. Lance-le une fois pour te connecter. 4. Ajoute un widget Scriptable sur ton écran d’accueil et choisis ce script. Sur le Mac (macOS 14 ou plus) : clic droit sur le bureau → Modifier les widgets → widgets de l’iPhone.</p><details><summary>Les widgets : quoi écrire dans « Parameter »</summary><p class="small">Ajoute plusieurs widgets Scriptable avec le même script et un mot différent dans « Parameter ». Ils marchent en petit, moyen, grand et sur l’écran verrouillé. Lance le script dans l’app pour cocher, ajouter une tâche, réviser une erreur ou voir un aperçu de chaque widget.</p><table><tr><td><code>(vide)</code></td><td>résumé : compte à rebours, tâches, prochains événements</td></tr><tr><td><code>taches</code></td><td>tâches du jour ; touche-en une pour la cocher</td></tr><tr><td><code>planning</code></td><td>prochaines khôlles et DS</td></tr><tr><td><code>focus</code></td><td>minutes du jour, série, boutons 25/45/60/90 (focus-45 : durée au choix)</td></tr><tr><td><code>ds</code></td><td>compte à rebours jusqu’au prochain DS</td></tr><tr><td><code>semaine</code></td><td>les 7 prochains jours</td></tr><tr><td><code>erreur</code></td><td>une erreur du carnet ; touche pour la réviser</td></tr><tr><td><code>serie</code></td><td>tes jours de travail en carrés</td></tr><tr><td><code>notes</code></td><td>moyenne générale et par matière</td></tr><tr><td><code>objectifs</code></td><td>avancement de tes objectifs</td></tr><tr><td><code>annee</code></td><td>journée, semaine et année en barres</td></tr><tr><td><code>motivation</code></td><td>une phrase qui change</td></tr><tr><td><code>surprise</code></td><td>un widget différent à chaque mise à jour</td></tr></table></details>
  <div class="row2" style="margin:0"><button class="btn ghost" data-act="widget-copy">Copier le code du widget</button><a class="link" style="margin:0;align-self:center" href="https://lozest.github.io/QG/widgets/qg-widget.js">Voir le code</a></div></section>
  <section id="mac"><h3>Mac</h3>${macBlock()}</section>
  <section><h3>Calendrier et Rappels d’Apple</h3>${appleBlock()}</section>
@@ -584,9 +627,9 @@ function applePayload(){const f=from30(),t=to35(),tb=S.tomb||[],reset=S.calV!==C
  return withCal?{rems,events,from:f,to:t,reset,remLists:[L_T],legacyLists:L_OLD,calNames:[CAL_E,CAL_D,CAL_A],delRems:tb.filter(t=>t.c==='r').map(t=>t.key),delEvents:reset?[]:ev}
   :{rems,from:f,to:t,remLists:[L_T],legacyLists:L_OLD,delRems:tb.filter(t=>t.c==='r').map(t=>t.key)}}
 /* agent local : synchro automatique sans bouton */
-const AGENT=location.port==='47800'?location.origin:'http://127.0.0.1:47800';let agentOK=null,agentWas=null,agentBusy=false,agentAgain=false,agentT=null;
+const AGENT=location.port==='47800'?location.origin:'http://127.0.0.1:47800';let agentOK=null,agentV=0,agentWas=null,agentBusy=false,agentAgain=false,agentT=null;
 const isGH=()=>typeof claude==='undefined';
-async function agentPing(){if(!isGH())return false;try{const r=await fetch(AGENT+'/ping',{cache:'no-store'});agentOK=r.ok}catch(e){agentOK=false}return agentOK}
+async function agentPing(){if(!isGH())return false;const was=[agentOK,agentV];try{const r=await fetch(AGENT+'/ping',{cache:'no-store'});agentOK=r.ok;if(r.ok){try{agentV=(await r.json()).v||0}catch(x){}}}catch(e){agentOK=false}if((was[0]!==agentOK||was[1]!==agentV)&&route()==='notes')render();return agentOK}
 function agentSoon(ms){if(!agentOK)return;clearTimeout(agentT);agentT=setTimeout(agentSync,ms||1500)}
 async function agentSync(){if(!isGH()||agentOK===false&&!(await agentPing()))return;if(agentBusy){agentAgain=true;return}agentBusy=true;setSyncLabel();
  const ap=applePayload(),sent=[...(ap.delRems||[]),...(ap.delEvents||[])];
@@ -727,6 +770,10 @@ const A={
  'err-ko':id=>{const e=find('errs',id);if(!e)return;e.lvl=0;e.next=dkey(addDays(1));save()},
  'ed-parse':()=>{edTxt=$('#ed').value;edPrev=parseED(edTxt);if(!edPrev.length)toast('Aucune note trouvée dans ce texte.');render()},
  'ed-cancel':()=>{edPrev=[];edTxt='';render()},
+ 'nt-get':(id,b)=>notesGet(b.dataset.src),
+ 'nt-ans':(id,b)=>notesGet(nt.src,{answer:+b.dataset.i}),
+ 'nt-import':()=>{const L=nt.prev.filter(g=>g.on);addGrades(L);skipK(nt.prev.filter(g=>!g.on));nt.prev=[];nt.msg='';save();toast(L.length+(L.length>1?' notes importées.':' note importée.'))},
+ 'nt-cancel':()=>{nt.prev=[];nt.need=null;nt.msg='';render()},
  'ed-import':()=>{const k=dkey(),L=edPrev.filter(g=>g.on);for(const g of L)S.grades.push({id:nid(),mat:g.mat,v:g.v,max:g.max,coef:g.coef,type:'École Directe',date:k});edPrev=[];edTxt='';save();toast(L.length+' note'+(L.length>1?'s':'')+' importée'+(L.length>1?'s':'')+'.')},
  'clear-ex':()=>{for(const k of['todos','goals','week','errs'])S[k]=S[k].filter(x=>!x.ex);save();toast('Exemples effacés. À toi de jouer.')},
  'undo':()=>{if(!undo)return;S[undo.k].splice(undo.i,0,undo.it);if(S.tomb)S.tomb=S.tomb.filter(t=>t.key!==akey(undo.k,undo.it));undo=null;save();$('#toast').classList.remove('on')},
@@ -739,10 +786,11 @@ const A={
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const f=A[b.dataset.act];if(!f)return;
  if(b.tagName!=='INPUT')e.preventDefault();f(b.closest('[data-id]')?.dataset.id,b,e)});
-document.addEventListener('change',e=>{const t=e.target;if(t.id==='autoApple'){S.set.autoApple=t.checked;save();if(t.checked)syncApple({},true);return}if(t.classList.contains('p-custom')){setDur(t.dataset.k,t.value);return}if(t.id==='ef'){ef=t.value;$('#elist').innerHTML=eList();return}if(t.classList.contains('ed-on')){edPrev[+t.dataset.i].on=t.checked;return}if(t.classList.contains('ed-mat')){edPrev[+t.dataset.i].mat=t.value;return}if(e.target.classList.contains('p-mat')){P.mat=e.target.value;$$('.p-mat').forEach(s=>s.value=P.mat);trayLater()}});
+document.addEventListener('change',e=>{const t=e.target;if(t.id==='autoApple'){S.set.autoApple=t.checked;save();if(t.checked)syncApple({},true);return}if(t.classList.contains('p-custom')){setDur(t.dataset.k,t.value);return}if(t.id==='ef'){ef=t.value;$('#elist').innerHTML=eList();return}if(t.classList.contains('ed-on')){edPrev[+t.dataset.i].on=t.checked;return}if(t.classList.contains('nt-on')){nt.prev[+t.dataset.i].on=t.checked;return}if(t.classList.contains('nt-mat')){nt.prev[+t.dataset.i].mat=t.value;return}if(t.id==='autoNotes'){S.set.autoNotes=t.checked;save();if(t.checked){S.set.notesAt=0;notesAuto()}return}if(t.classList.contains('ed-mat')){edPrev[+t.dataset.i].mat=t.value;return}if(e.target.classList.contains('p-mat')){P.mat=e.target.value;$$('.p-mat').forEach(s=>s.value=P.mat);trayLater()}});
 document.addEventListener('input',e=>{if(e.target.id==='tq'){tq=e.target.value;$('#tlist').innerHTML=tList()}if(e.target.id==='eq'){eq=e.target.value;$('#elist').innerHTML=eList()}});
 const F={
  'f-groups':d=>setGroups(d.get('kg'),d.get('cg')),
+ 'f-ntcode':d=>{notesGet('plus',{answer:String(d.get('code')||'').trim()})},
  'f-sb':d=>sbAuth(String(d.get('email')).trim(),String(d.get('pw')),d.get('go')==='up'),
  'f-pset':d=>{setDur('work',d.get('work'));setDur('brk',d.get('brk'));toast('Durées enregistrées.')},
  'f-quick':d=>{S.todos.push({id:nid(),t:d.get('t').trim(),mat:d.get('mat')||'',due:dkey(),prio:'normale',done:false,u:Date.now()});save();setTimeout(()=>$('#f-quick input')?.focus(),0)},
@@ -760,13 +808,16 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;
  if(f.classList.contains('evedit')){calDirty=true;const ev=find('events',f.dataset.id),d=new FormData(f);if(ev){Object.assign(ev,{date:d.get('date'),h:d.get('h')||'',type:d.get('type'),mat:d.get('mat'),label:d.get('label').trim(),plan:false,u:Date.now()})}editEv=null;save();toast('Planning modifié.');return}
  if(f.classList.contains('addstep')){const g=find('goals',f.dataset.goal),v=new FormData(f).get('s').trim();if(g&&v){g.steps.push({t:v,d:false});save();render(true);setTimeout(()=>$(`.addstep[data-goal="${CSS.escape(g.id)}"] input`)?.focus(),0)}return}
  let fd;try{fd=new FormData(f,e.submitter)}catch(x){fd=new FormData(f)}F[f.id]?.(fd,f);if(document.activeElement&&document.activeElement.blur&&f.id!=='f-quick')document.activeElement.blur();render(true);if(f.id==='f-quick')setTimeout(()=>$('#f-quick input')?.focus(),0)});
-window.addEventListener('hashchange',()=>{impArm=false;render(true);window.scrollTo(0,0)});
+function focusHash(){const m=location.hash.match(/^#focus(?:-(\d{1,3}))?$/);if(!m)return false;if(m[1]&&!P.run)setDur('work',m[1]);
+ if(P.phase!=='work'&&!P.run)phase('work');history.replaceState(null,'',location.pathname+location.search+'#aujourdhui');render(true);zen(true);return true}
+window.addEventListener('hashchange',()=>{if(focusHash())return;impArm=false;render(true);window.scrollTo(0,0)});
 
 checkBridgeHash();
 sbInit();
 render();
+focusHash();
 agentStart();
-setInterval(tick,1000);setInterval(checkRem,15000);setTimeout(checkRem,11000);
+setInterval(tick,1000);setInterval(notesAuto,60000);setTimeout(notesAuto,9000);setInterval(checkRem,15000);setTimeout(checkRem,11000);
 initDb().then(()=>{checkRem()});
 initDesk();
 }

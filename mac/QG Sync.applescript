@@ -7,8 +7,9 @@ end qgScript
 
 on open location theURL
 	try
-		set backURL to do shell script "/usr/bin/osascript -l JavaScript " & quoted form of qgScript() & " " & quoted form of theURL
-		open location backURL
+		-- le lien est court (les données passent par le presse-papiers) ; le script rouvre lui-même le site
+		set reste to do shell script "/usr/bin/osascript -l JavaScript " & quoted form of qgScript() & " " & quoted form of theURL
+		if reste is not "" then open location reste
 	on error errMsg
 		display dialog "La synchro a échoué :" & return & errMsg buttons {"OK"} default button "OK" with title "QG Sync"
 	end try

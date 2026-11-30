@@ -110,15 +110,26 @@ function syncCal(D, out) {
   for (const k in byKey) { const i = byKey[k]; out.events.push({ key: k, title: sums[i], start: F(starts[i]), end: F(ends[i]), allDay: !!alld[i], loc: locs[i] || '', desc: strip(descs[i]), mod: T(mods[i]) }); }
 }
 
+function clipGet() {
+  if (typeof $ === 'undefined' || !$.NSPasteboard) return '';
+  const t = $.NSPasteboard.generalPasteboard.stringForType($.NSPasteboardTypeString); return t && !t.isNil() ? t.js : '';
+}
+function clipClear() { try { const pb = $.NSPasteboard.generalPasteboard; pb.clearContents; pb.setStringForType($(''), $.NSPasteboardTypeString); } catch (e) {} }
+function openURL(u) { try { $.NSWorkspace.sharedWorkspace.openURL($.NSURL.URLWithString($(u))); return ''; } catch (e) { return u; } }
 function handle(url) {
   let D = {}, back = 'https://lozest.github.io/QG/';
   const out = { v: 1, rems: null, events: null, err: [] };
-  try { const raw = String(url).split('?d=')[1]; D = raw ? JSON.parse(b64dec(raw)) : {}; if (D.back && /^https:\/\//.test(D.back)) back = D.back; } catch (e) { out.err.push('Données illisibles'); }
+  try {
+    let raw = String(url).split('?d=')[1];
+    if (!raw) { const c = clipGet(); if (c.indexOf('QGSYNC1:') === 0) { raw = c.slice(8); clipClear(); } }
+    D = raw ? JSON.parse(b64dec(raw)) : {}; if (D.back && /^https:\/\//.test(D.back)) back = D.back; } catch (e) { out.err.push('Données illisibles'); }
   if (!D.rems && !D.events && !out.err.length) out.err.push('QG Sync fonctionne, mais aucune donnée reçue');
   if (D.rems) { try { syncRems(D, out); } catch (e) { out.err.push('Rappels : ' + e.message); } }
   if (D.events) { try { syncCal(D, out); } catch (e) { out.err.push('Calendrier : ' + e.message); } }
   return back.split('#')[0] + '#sync=' + b64enc(JSON.stringify(out));
 }
+// Ouvre directement le site avec le résultat (pas de long texte côté AppleScript).
+function handleAndOpen(url) { const u = handle(url); return (typeof $ !== 'undefined' && $.NSWorkspace) ? openURL(u) : u; }
 
 function setup() {
   let msg = 'QG Sync est prêt.';
@@ -129,4 +140,4 @@ function setup() {
 
 // Appelé par l'app QG Sync : osascript -l JavaScript qgsync.js [url]
 // Renvoie l'adresse à rouvrir dans le navigateur, ou le message d'installation.
-function run(argv) { return (argv && argv.length && argv[0]) ? handle(argv[0]) : setup(); }
+function run(argv) { return (argv && argv.length && argv[0]) ? handleAndOpen(argv[0]) : setup(); }

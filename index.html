@@ -567,7 +567,10 @@ function bridgeSync(){const f=from30(),tb=S.tomb||[];
  const events=S.events.filter(e=>e.date>=f).map(e=>{const a=evApple(e);return{key:akey('events',e),title:evTitle(e),start:a.start,end:a.end,allDay:a.allDay,loc:a.loc,desc:e.label||'',alarm:a.alarm,u:e.u||0,synced:!!e.ap}});
  const d={back:location.origin+location.pathname,rems,events,delRems:tb.filter(t=>t.c==='r').map(t=>t.key),delEvents:tb.filter(t=>t.c==='e').map(t=>t.key)};
  lsSet('qgprepa-bridge',String(Date.now()));
- const a=document.createElement('a');a.href='qgsync://sync?d='+b64e(JSON.stringify(d));document.body.appendChild(a);a.click();a.remove();
+ const a=document.createElement('a');const payload='QGSYNC1:'+b64e(JSON.stringify(d));let ok=false;
+ try{const ta=document.createElement('textarea');ta.value=payload;ta.setAttribute('readonly','');ta.style.cssText='position:fixed;top:-1000px;opacity:0';document.body.appendChild(ta);ta.select();ta.setSelectionRange(0,payload.length);ok=document.execCommand('copy');ta.remove()}catch(e){}
+ if(!ok){try{navigator.clipboard.writeText(payload)}catch(e){}}
+ a.href='qgsync://sync';document.body.appendChild(a);a.click();a.remove();
  toast('Synchro lancée… Si rien ne se passe, installe QG Sync (Réglages).')}
 const TYPEW={Khôlle:'Colle',Colle:'Colle',DS:'DS','Concours blanc':'Concours blanc',TP:'TP',SI:'SI',DM:'DM',Autre:'Autre'};
 function evFromApple(a,e){const [d,t]=a.start.split('T');e.date=d;e.h=a.allDay?'':t;

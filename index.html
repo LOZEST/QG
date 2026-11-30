@@ -193,7 +193,7 @@ function sample(){const t=dkey(),tm=dkey(addDays(1)),ex=true;return{v:1,todos:[
  goals:[{id:nid(),t:'Passer au-dessus de 12 de moyenne en physique',hz:'Ce semestre',due:'',steps:[{t:'Refaire tous les TD de mécanique',d:true},{t:'Une fiche par chapitre',d:false},{t:'Deux sujets de concours en conditions réelles',d:false}],ex}],
  rem:[],week:[],errs:[{id:nid(),mat:'Maths',chap:'Suites',src:'DS',type:'Méthode',err:'Récurrence : hérédité montrée sans écrire l’hypothèse au rang n',fix:'Écrire « Supposons P(n) vraie pour un n fixé », puis montrer P(n+1) à partir de P(n).',date:dkey(),next:dkey(),lvl:0,ex}],events:[],
  grades:[],focus:{},set:{...DEFSET}}}
-function norm(s){if(!s||typeof s!=='object')s={};for(const k of['todos','goals','rem','week','grades','events','errs'])if(!Array.isArray(s[k]))s[k]=[];
+function norm(s){if(!s||typeof s!=='object')s={};for(const k of['todos','goals','rem','week','grades','events','errs','tomb'])if(!Array.isArray(s[k]))s[k]=[];
  if(!s.focus||typeof s.focus!=='object')s.focus={};s.set=Object.assign({...DEFSET},s.set||{});
  if(!Array.isArray(s.set.subjects)||!s.set.subjects.length)s.set.subjects=[...DEFSET.subjects];
  for(const g of s.goals)if(!Array.isArray(g.steps))g.steps=[];
@@ -311,7 +311,7 @@ V.taches=()=>`<h1>Tâches</h1><form id="f-todo" class="form">
  <label>Matière<select name="mat">${subjOpts()}</select></label><label>Pour le<input type="date" name="due" value="${dkey()}"></label>
  <label>Priorité<select name="prio"><option value="normale">Normale</option><option value="haute">Haute</option></select></label><button class="btn">Ajouter</button></form>
  <div class="filters"><div class="seg" role="group" aria-label="Filtre">${[['todo','À faire'],['done','Faites'],['all','Toutes']].map(([k,l])=>`<button data-act="tf" data-v="${k}" aria-pressed="${tf===k}">${l}</button>`).join('')}</div>
- <input id="tq" type="search" placeholder="Rechercher" value="${esc(tq)}" aria-label="Rechercher"><button class="btn ghost sm" data-act="${canSync()?'apple-sync':'rem-todos'}">${canSync()?'Synchroniser avec Rappels':'Envoyer vers Rappels'}</button></div>
+ <input id="tq" type="search" placeholder="Rechercher" value="${esc(tq)}" aria-label="Rechercher">${syncBtn('Synchroniser avec Rappels')}</div>
  <ul class="list" id="tlist">${tList()}</ul>`;
 
 V.objectifs=()=>`<h1>Objectifs</h1><form id="f-goal" class="form"><label class="wide">Objectif<input name="t" required placeholder="Nouvel objectif"></label>
@@ -325,7 +325,7 @@ V.rappels=()=>{const now=new Date(),h=pad(Math.min(23,now.getHours()+1))+':00',a
  return`<h1>Rappels</h1>${notifNote()}<form id="f-rem" class="form"><label class="wide">Rappel<input name="t" required placeholder="Nouveau rappel"></label>
  <label>Jour<input type="date" name="d" value="${dkey()}" required></label><label>Heure<input type="time" name="h" value="${h}" required></label>
  <label>Répéter<select name="rep"><option value="">Jamais</option><option value="day">Tous les jours</option><option value="week">Chaque semaine</option></select></label><button class="btn">Ajouter</button></form>
- <ul class="list">${act.map(remRow).join('')||empty('Aucun rappel.')}</ul>${act.length?`<div class="row2"><button class="btn ghost sm" data-act="${canSync()?'apple-sync':'rem-apple'}">${canSync()?'Synchroniser avec Rappels':'Envoyer vers Rappels d’Apple'}</button></div>`:''}
+ <ul class="list">${act.map(remRow).join('')||empty('Aucun rappel.')}</ul><div class="row2">${syncBtn('Synchroniser avec Rappels')}</div>
  ${past.length?`<details><summary>Passés (${past.length})</summary><ul class="list">${past.slice(-30).reverse().map(remRow).join('')}</ul><button class="btn ghost sm" data-act="rem-clear">Effacer les rappels passés</button></details>`:''}`};
 function notifNote(){if(isApp){if(perms.notifications==='granted')return'';
   return'<p class="ex"><button class="link" data-act="perms">Activer les notifications</button></p>'}
@@ -337,7 +337,7 @@ V.planning=()=>{const k=dkey(),f=e=>pf==='all'||(pf==='DS'?(e.type==='DS'||e.typ
  const wkOf=d=>{const x=new Date(d+'T12:00');x.setDate(x.getDate()-((x.getDay()+6)%7));return dkey(x)};
  let cur='',html='';for(const e of up){const w=wkOf(e.date);if(w!==cur){if(cur)html+='</ul>';cur=w;html+=`<h3 class="wk">Semaine du ${esc(new Date(w+'T12:00').toLocaleDateString('fr-FR',{day:'numeric',month:'long'}))}</h3><ul class="list">`}html+=evRow(e,true)}if(cur)html+='</ul>';
  return`<h1>Planning</h1><p class="small" style="margin:-12px 0 16px">Khôlles groupe 2 · DS TSI 1 · SI groupe A</p>
- <div class="filters"><button class="btn ghost sm" data-act="${canSync()?'apple-recal':'ics'}" style="order:2">${canSync()?'Synchroniser avec Calendrier':'Exporter vers Calendrier'}</button><div class="seg" role="group" aria-label="Filtre">${[['all','Tout'],['Colle','Khôlles'],['DS','DS']].map(([v,l])=>`<button data-act="pf" data-v="${v}" aria-pressed="${pf===v}">${l}</button>`).join('')}</div></div>
+ <div class="filters"><span style="order:2">${syncBtn('Synchroniser avec Calendrier')}</span><div class="seg" role="group" aria-label="Filtre">${[['all','Tout'],['Colle','Khôlles'],['DS','DS']].map(([v,l])=>`<button data-act="pf" data-v="${v}" aria-pressed="${pf===v}">${l}</button>`).join('')}</div></div>
  ${html||empty('Rien à venir.')}
  <details><summary>Ajouter un événement</summary><form id="f-ev" class="form"><label>Date<input type="date" name="date" value="${dkey()}" required></label><label>Heure<input type="time" name="h"></label>
  <label>Type<select name="type"><option>Colle</option><option>DS</option><option>Concours blanc</option><option>DM</option><option>TP</option><option>Autre</option></select></label><label>Matière<select name="mat"><option value="">—</option>${subjOpts()}</select></label>
@@ -442,7 +442,7 @@ function notify(msg){toast(msg);beep();if(isApp&&perms.notifications==='granted'
 function checkRem(){if(!ready)return;const now=Date.now();let ch=false;
  for(const r of S.rem){if(r.off)continue;const t=new Date(r.at).getTime();if(isNaN(t)||t>now)continue;
   if(now-t<12*36e5)notify('Rappel : '+r.t);
-  if(r.rep){const d=new Date(r.at),st=r.rep==='day'?1:7;while(d.getTime()<=now)d.setDate(d.getDate()+st);r.at=localISO(d)}else r.off=true;ch=true}
+  if(r.rep){const d=new Date(r.at),st=r.rep==='day'?1:7;while(d.getTime()<=now)d.setDate(d.getDate()+st);r.at=localISO(d)}else r.off=true;r.u=Date.now();ch=true}
  if(ch)save()}
 
 /* ---------- Mac : app, widget, barre des menus ---------- */
@@ -462,7 +462,7 @@ function tray(){if(!isApp)return;const n=todayTodos().length;desk.app.dock.setBa
  desk.tray.set({icon:trayIcon(),title,toolTip:`${n} tâche${n>1?'s':''} pour aujourd’hui`,menu:[
   {label:P.run?'Mettre le focus en pause':`Lancer ${P.phase==='work'?'un focus de '+S.set.work:'la pause de '+S.set.brk} min (${P.mat})`,click:()=>{pGo()}},
   {label:`${n} tâche${n>1?'s':''} pour aujourd’hui`,enabled:false},
-  ...todayTodos().slice(0,5).map(t=>({label:'○ '+t.t.slice(0,60),click:()=>{t.done=true;t.doneAt=dkey();save()}})),
+  ...todayTodos().slice(0,5).map(t=>({label:'○ '+t.t.slice(0,60),click:()=>{t.done=true;t.doneAt=dkey();t.u=Date.now();save()}})),
   ...(canSync()?[{label:'Synchroniser Calendrier et Rappels',click:()=>syncApple({})}]:[]),{type:'separator'},{label:'Ouvrir QG Prépa',click:()=>{desk.window.show().catch(()=>{})}},
   {label:mode()==='widget'?'Revenir au mode complet':'Passer en mode widget',click:()=>{desk.window.show().catch(()=>{});toggleWidget()}}]}).catch(()=>{})}
 async function askPerms(){try{perms=await desk.permissions.request(['notifications','menu-bar'])}catch(e){toast('Impossible de demander les autorisations maintenant.')}
@@ -521,8 +521,9 @@ async function syncApple(opt={},quiet){if(!canSync()){if(!quiet)toast('Autorise 
 function autoSync(){if(!canSync()||!S.set.autoApple)return;clearTimeout(syncT);syncT=setTimeout(()=>syncApple({},true),4000)}
 async function askFull(){try{const p=await desk.permissions.request(['full-access']);perms={...perms,...p}}catch(e){}
  if(perms['full-access']==='granted'){S.set.autoApple=true;save();syncApple({forceCal:true})}else{toast('Autorisation refusée.');render()}}
-function appleBlock(){if(!isApp)return`<p><b>Calendrier</b> : dans Planning, « Exporter vers Calendrier » crée un fichier .ics à ouvrir. <b>Rappels</b> : raccourci « QG Rappels » (voir le README).</p>
- <p class="small">Dans l’app Mac (Réglages → Mac), tout se synchronise automatiquement, sans fichier ni raccourci.</p>`;
+function appleBlock(){if(!isApp)return`<p>Synchro dans les deux sens avec le calendrier « Prépa » et la liste « Prépa » de Rappels : ajouts, modifications, suppressions et cases cochées, d’un côté comme de l’autre.</p>
+ <p class="small" style="margin:0 0 12px">Nécessite la petite app <b>QG Sync</b> sur ton Mac : lance une fois « Installer QG Sync » (dossier mac du dépôt).${S.lastBridge?` Dernière synchro : ${esc(new Date(S.lastBridge).toLocaleString('fr-FR',{weekday:'short',hour:'2-digit',minute:'2-digit'}))}.`:''}</p>
+ <div class="row2" style="margin:0"><button class="btn" data-act="bridge">Synchroniser maintenant</button><button class="btn ghost" data-act="ics">Exporter un .ics</button></div>`;
  if(perms['full-access']!=='granted')return`<p>Synchronise tes khôlles et DS avec un calendrier « Prépa », et tes tâches et rappels avec une liste « Prépa » dans Rappels, dans les deux sens.</p><button class="btn" data-act="apple-allow">Activer la synchro</button>`;
  const ls=lastSync||(lsGet('qgprepa-lastsync')?new Date(lsGet('qgprepa-lastsync')):null);
  return`<label style="flex-direction:row;align-items:center;gap:10px;color:var(--ink);font-size:15px;margin-bottom:12px"><input type="checkbox" id="autoApple" style="width:18px;min-height:0;accent-color:var(--ink)"${S.set.autoApple?' checked':''}> Synchronisation automatique</label>
@@ -551,6 +552,44 @@ function vWidget(){const dl=daysLeft(),r=upRem()[0],td=todayTodos();
  ${r?`<h4>Prochain rappel</h4><p class="small" style="margin:0"><b>${esc(fwhen(r.at))}</b> · ${esc(r.t)}</p>`:''}</div></div>`}
 
 /* ---------- rendu ---------- */
+/* ---------- pont QG Sync (site ↔ Calendrier / Rappels) ---------- */
+const akey=(k,x)=>x.k||((k==='todos'?'t':k==='rem'?'r':'e')+x.id);
+const evTitle=e=>`${e.type==='Colle'?'Khôlle':e.type} ${e.type==='SI'?'':e.mat||''}`.trim();
+function evApple(e){const loc=(String(e.label).match(/salle\s+(\S+)/i)||[])[1];
+ if(e.h){const s=new Date(e.date+'T'+e.h),en=new Date(s.getTime()+(e.type==='SI'?110:e.type==='DS'?180:60)*6e4);return{start:localISO(s),end:localISO(en),allDay:false,loc:loc?'Salle '+loc:'',alarm:(e.type==='Colle'||e.type==='DS')?-30:null}}
+ return{start:e.date+'T00:00',end:dkey(addDays(1,new Date(e.date+'T12:00')))+'T00:00',allDay:true,loc:'',alarm:(e.type==='DS'||e.type==='Concours blanc')?-360:null}}
+const from30=()=>dkey(addDays(-30));
+function bridgeSync(){const f=from30(),tb=S.tomb||[];
+ const rems=S.todos.filter(t=>!t.done||t.ap).map(t=>({key:akey('todos',t),title:t.t,due:t.due?t.due+'T08:00':'',done:!!t.done,u:t.u||0,synced:!!t.ap}))
+  .concat(S.rem.filter(r=>!r.off||r.ap).map(r=>({key:akey('rem',r),title:r.t,due:r.at,done:!!r.off,u:r.u||0,synced:!!r.ap})));
+ const events=S.events.filter(e=>e.date>=f).map(e=>{const a=evApple(e);return{key:akey('events',e),title:evTitle(e),start:a.start,end:a.end,allDay:a.allDay,loc:a.loc,desc:e.label||'',alarm:a.alarm,u:e.u||0,synced:!!e.ap}});
+ const d={back:location.origin+location.pathname,rems,events,delRems:tb.filter(t=>t.c==='r').map(t=>t.key),delEvents:tb.filter(t=>t.c==='e').map(t=>t.key)};
+ lsSet('qgprepa-bridge',String(Date.now()));
+ const a=document.createElement('a');a.href='qgsync://sync?d='+encodeURIComponent(JSON.stringify(d));document.body.appendChild(a);a.click();a.remove();
+ toast('Synchro lancée… Si rien ne se passe, installe QG Sync (Réglages).')}
+const TYPEW={Khôlle:'Colle',Colle:'Colle',DS:'DS','Concours blanc':'Concours blanc',TP:'TP',SI:'SI',DM:'DM',Autre:'Autre'};
+function evFromApple(a,e){const [d,t]=a.start.split('T');e.date=d;e.h=a.allDay?'':t;
+ const m=/^(Khôlle|Colle|DS|Concours blanc|TP|SI|DM|Autre)\b\s*(.*)$/.exec(a.title||'');
+ if(m){e.type=TYPEW[m[1]];e.mat=m[2]||(e.type==='SI'?'':e.mat||'');e.label=a.desc||''}else{e.type='Autre';e.mat='';e.label=[a.title,a.desc].filter(Boolean).join(' · ')}
+ e.u=a.mod;e.ap=true;e.plan=false;return e}
+function applyBridge(res){let nr=0,ne=0,dl=0;const tb=new Set((S.tomb||[]).map(t=>t.key));
+ if(Array.isArray(res.rems)){const M=new Map();S.todos.forEach(x=>M.set(akey('todos',x),['todos',x]));S.rem.forEach(x=>M.set(akey('rem',x),['rem',x]));const seen=new Set();
+  for(const a of res.rems){seen.add(a.key);const m=M.get(a.key);
+   if(!m){if(a.done||tb.has(a.key))continue;S.todos.push({id:nid(),k:a.key,t:a.title,mat:'',due:a.due?a.due.slice(0,10):'',prio:'normale',done:false,ap:true,u:a.mod});nr++;continue}
+   const[kind,x]=m;x.k=a.key;x.ap=true;
+   if(a.mod>(x.u||0)){if(kind==='todos'){x.t=a.title;if(a.due)x.due=a.due.slice(0,10);if(a.done!==!!x.done){x.done=a.done;x.doneAt=a.done?dkey():null}}else{x.t=a.title;if(a.due)x.at=a.due;x.off=a.done}x.u=a.mod}}
+  for(const[key,[kind,x]]of M)if(x.ap&&!seen.has(key)){S[kind]=S[kind].filter(y=>y!==x);dl++}}
+ if(Array.isArray(res.events)){const f=from30(),M=new Map();S.events.forEach(x=>M.set(akey('events',x),x));const seen=new Set();
+  for(const a of res.events){seen.add(a.key);const x=M.get(a.key);
+   if(!x){if(tb.has(a.key))continue;S.events.push(evFromApple(a,{id:nid(),k:a.key}));ne++;continue}
+   x.k=a.key;x.ap=true;if(a.mod>(x.u||0))evFromApple(a,x)}
+  for(const[key,x]of M)if(x.ap&&x.date>=f&&!seen.has(key)){S.events=S.events.filter(y=>y!==x);dl++}}
+ S.tomb=[];S.lastBridge=Date.now();save();
+ const err=(res.err||[])[0];toast(err?'Synchro : '+err:`Synchronisé avec Calendrier et Rappels${nr?` · ${nr} nouvelle${nr>1?'s':''} tâche${nr>1?'s':''}`:''}${ne?` · ${ne} événement${ne>1?'s':''} ajouté${ne>1?'s':''}`:''}${dl?` · ${dl} supprimé${dl>1?'s':''}`:''}.`)}
+function checkBridgeHash(){const h=location.hash;if(!h.startsWith('#sync='))return;let res=null;try{res=JSON.parse(decodeURIComponent(h.slice(6)))}catch(e){}
+ history.replaceState(null,'',location.pathname+location.search+'#aujourdhui');if(res)applyBridge(res);else toast('Réponse de QG Sync illisible.')}
+window.addEventListener('storage',e=>{if(e.key===LS&&e.newValue){try{S=norm(JSON.parse(e.newValue));render()}catch(x){}}});
+const syncBtn=(lbl)=>canSync()?`<button class="btn ghost sm" data-act="apple-sync">${lbl}</button>`:`<button class="btn ghost sm" data-act="bridge">${lbl}</button>`;
 const route=()=>{const h=location.hash.slice(1);return V[h]?h:'aujourdhui'};
 function render(){const dl=daysLeft(),wk=Math.floor(Math.max(0,dl)/7);
  $('#count').innerHTML=dl>0?`<span class="j">J-${dl}</span> · ${esc(S.set.cname)}`:`<span class="j">${dl===0?'Jour J':'Terminé'}</span>`;
@@ -561,18 +600,19 @@ function render(){const dl=daysLeft(),wk=Math.floor(Math.max(0,dl)/7);
 
 /* ---------- actions ---------- */
 const find=(k,id)=>S[k].find(x=>x.id===id);
-function del(k,id){const i=S[k].findIndex(x=>x.id===id);if(i<0)return;undo={k,i,it:S[k].splice(i,1)[0]};save();toast('Supprimé.',true)}
+function tomb(k,x){if(x&&x.ap&&k!=='goals'&&k!=='grades'&&k!=='errs'&&k!=='week'){S.tomb=S.tomb||[];S.tomb.push({c:k==='events'?'e':'r',key:akey(k,x)})}}
+function del(k,id){const i=S[k].findIndex(x=>x.id===id);if(i<0)return;const it=S[k].splice(i,1)[0];tomb(k,it);undo={k,i,it};save();toast('Supprimé.',true)}
 const A={
- 'todo-toggle':id=>{const t=find('todos',id);if(!t)return;t.done=!t.done;t.doneAt=t.done?dkey():null;save()},
+ 'todo-toggle':id=>{const t=find('todos',id);if(!t)return;t.done=!t.done;t.doneAt=t.done?dkey():null;t.u=Date.now();save()},
  'todo-del':id=>del('todos',id),
  'todo-edit':(id,el)=>{const t=find('todos',id);if(!t||el.querySelector('input'))return;const i=document.createElement('input');i.value=t.t;i.setAttribute('aria-label','Modifier la tâche');el.replaceChildren(i);i.focus();
-  let done=false;const fin=ok=>{if(done)return;done=true;const v=i.value.trim();if(ok&&v&&v!==t.t){t.t=v;save()}else render()};
+  let done=false;const fin=ok=>{if(done)return;done=true;const v=i.value.trim();if(ok&&v&&v!==t.t){t.t=v;t.u=Date.now();save()}else render()};
   i.addEventListener('keydown',e=>{if(e.key==='Enter')fin(true);if(e.key==='Escape')fin(false)});i.addEventListener('blur',()=>fin(true))},
  'tf':(id,b)=>{tf=b.dataset.v;render()},
  'goal-del':id=>del('goals',id),
  'step':(id,b)=>{const g=find('goals',id),s=g&&g.steps[+b.dataset.i];if(s){s.d=b.checked;save()}},
  'step-del':(id,b)=>{const g=find('goals',id);if(g){g.steps.splice(+b.dataset.i,1);save()}},
- 'rem-del':id=>del('rem',id),'rem-clear':()=>{S.rem=S.rem.filter(r=>!r.off);save()},
+ 'rem-del':id=>del('rem',id),'rem-clear':()=>{S.rem.filter(r=>r.off).forEach(r=>tomb('rem',r));S.rem=S.rem.filter(r=>!r.off);save()},
  'week-del':id=>del('week',id),'grade-del':id=>del('grades',id),
  'pf':(id,b)=>{pf=b.dataset.v;render()},
  'ev-del':id=>del('events',id),
@@ -580,6 +620,7 @@ const A={
  'ics':()=>{const k=dkey(),f=e=>pf==='all'||(pf==='DS'?(e.type==='DS'||e.type==='Concours blanc'):e.type===pf);const L=S.events.filter(e=>e.date>=k&&f(e));download('prepa-planning.ics',buildICS(L),'text/calendar');toast(L.length+' événements exportés : ouvre le fichier pour les ajouter à Calendrier.')},
  'rem-todos':()=>toReminders(S.todos.filter(t=>!t.done).map(t=>({t:(t.mat?t.mat+' · ':'')+t.t,at:(t.due||dkey())+' 08:00'}))),
  'rem-apple':()=>toReminders(upRem().map(r=>({t:r.t,at:r.at.replace('T',' ')}))),
+ 'bridge':()=>bridgeSync(),
  'apple-allow':()=>askFull(),'apple-sync':()=>syncApple({}),'apple-recal':()=>syncApple({forceCal:true,rem:false}),
  'zen':()=>zen(true),'zen-off':()=>zen(false),
  'p-dur':(id,b)=>setDur(b.dataset.k,b.dataset.v),
@@ -590,7 +631,7 @@ const A={
  'ed-cancel':()=>{edPrev=[];edTxt='';render()},
  'ed-import':()=>{const k=dkey(),L=edPrev.filter(g=>g.on);for(const g of L)S.grades.push({id:nid(),mat:g.mat,v:g.v,max:g.max,coef:g.coef,type:'École Directe',date:k});edPrev=[];edTxt='';save();toast(L.length+' note'+(L.length>1?'s':'')+' importée'+(L.length>1?'s':'')+'.')},
  'clear-ex':()=>{for(const k of['todos','goals','week','errs'])S[k]=S[k].filter(x=>!x.ex);save();toast('Exemples effacés. À toi de jouer.')},
- 'undo':()=>{if(!undo)return;S[undo.k].splice(undo.i,0,undo.it);undo=null;save();$('#toast').classList.remove('on')},
+ 'undo':()=>{if(!undo)return;S[undo.k].splice(undo.i,0,undo.it);if(S.tomb)S.tomb=S.tomb.filter(t=>t.key!==akey(undo.k,undo.it));undo=null;save();$('#toast').classList.remove('on')},
  'p-go':()=>pGo(),'p-reset':()=>phase(P.phase),'p-skip':()=>phase(P.phase==='work'?'brk':'work'),
  'perms':()=>askPerms(),'widget':()=>toggleWidget(),
  'install':async()=>{try{const r=await desk.install.request();if(r==='installed')toast('Installation lancée : QG Prépa arrive dans ton Dock.')}catch(e){toast('Installation impossible ici.')}},
@@ -604,11 +645,11 @@ document.addEventListener('change',e=>{const t=e.target;if(t.id==='autoApple'){S
 document.addEventListener('input',e=>{if(e.target.id==='tq'){tq=e.target.value;$('#tlist').innerHTML=tList()}if(e.target.id==='eq'){eq=e.target.value;$('#elist').innerHTML=eList()}});
 const F={
  'f-pset':d=>{setDur('work',d.get('work'));setDur('brk',d.get('brk'));toast('Durées enregistrées.')},
- 'f-quick':d=>{S.todos.push({id:nid(),t:d.get('t').trim(),mat:d.get('mat')||'',due:dkey(),prio:'normale',done:false});save();setTimeout(()=>$('#f-quick input')?.focus(),0)},
- 'f-todo':d=>{S.todos.push({id:nid(),t:d.get('t').trim(),mat:d.get('mat'),due:d.get('due')||'',prio:d.get('prio'),done:false});save();toast('Tâche ajoutée.')},
+ 'f-quick':d=>{S.todos.push({id:nid(),t:d.get('t').trim(),mat:d.get('mat')||'',due:dkey(),prio:'normale',done:false,u:Date.now()});save();setTimeout(()=>$('#f-quick input')?.focus(),0)},
+ 'f-todo':d=>{S.todos.push({id:nid(),t:d.get('t').trim(),mat:d.get('mat'),due:d.get('due')||'',prio:d.get('prio'),done:false,u:Date.now()});save();toast('Tâche ajoutée.')},
  'f-goal':d=>{S.goals.unshift({id:nid(),t:d.get('t').trim(),hz:d.get('hz'),due:d.get('due')||'',steps:[]});save()},
- 'f-rem':d=>{S.rem.push({id:nid(),t:d.get('t').trim(),at:d.get('d')+'T'+d.get('h'),rep:d.get('rep')||'',off:false});save();toast('Rappel ajouté : '+fwhen(d.get('d')+'T'+d.get('h')))},
- 'f-ev':d=>{S.events.push({id:nid(),date:d.get('date'),h:d.get('h')||'',type:d.get('type'),mat:d.get('mat'),label:d.get('label').trim()});save();toast('Ajouté au planning.')},
+ 'f-rem':d=>{S.rem.push({id:nid(),t:d.get('t').trim(),at:d.get('d')+'T'+d.get('h'),rep:d.get('rep')||'',off:false,u:Date.now()});save();toast('Rappel ajouté : '+fwhen(d.get('d')+'T'+d.get('h')))},
+ 'f-ev':d=>{S.events.push({id:nid(),date:d.get('date'),h:d.get('h')||'',type:d.get('type'),mat:d.get('mat'),label:d.get('label').trim(),u:Date.now()});save();toast('Ajouté au planning.')},
  'f-err':d=>{S.errs.push({id:nid(),mat:d.get('mat'),chap:d.get('chap').trim(),src:d.get('src'),type:d.get('type'),err:d.get('err').trim(),fix:d.get('fix').trim(),date:dkey(),next:dkey(addDays(1)),lvl:0});save();toast('Erreur notée : à revoir demain.')},
  'f-week':d=>{S.week.push({id:nid(),day:+d.get('day'),h:d.get('h'),type:d.get('type'),mat:d.get('mat'),label:d.get('label').trim()});save()},
  'f-grade':d=>{const v=parseFloat(String(d.get('v')).replace(',','.')),mx=parseFloat(d.get('max'))||20;if(isNaN(v))return;S.grades.push({id:nid(),mat:d.get('mat'),v,max:mx,coef:parseFloat(d.get('coef'))||1,type:d.get('type'),date:d.get('date')||dkey()});save();toast('Note ajoutée.')},
@@ -616,11 +657,12 @@ const F={
  'f-subj':d=>{const l=[...new Set(d.get('s').split(/\n|,/).map(x=>x.trim()).filter(Boolean))];if(!l.length)return;S.set.subjects=l;if(!l.includes(P.mat))P.mat=l[0];save();toast('Matières enregistrées.')}
 };
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;
- if(f.classList.contains('evedit')){const ev=find('events',f.dataset.id),d=new FormData(f);if(ev){Object.assign(ev,{date:d.get('date'),h:d.get('h')||'',type:d.get('type'),mat:d.get('mat'),label:d.get('label').trim(),plan:false})}editEv=null;save();toast('Planning modifié.');return}
+ if(f.classList.contains('evedit')){const ev=find('events',f.dataset.id),d=new FormData(f);if(ev){Object.assign(ev,{date:d.get('date'),h:d.get('h')||'',type:d.get('type'),mat:d.get('mat'),label:d.get('label').trim(),plan:false,u:Date.now()})}editEv=null;save();toast('Planning modifié.');return}
  if(f.classList.contains('addstep')){const g=find('goals',f.dataset.goal),v=new FormData(f).get('s').trim();if(g&&v){g.steps.push({t:v,d:false});save();setTimeout(()=>$(`.addstep[data-goal="${CSS.escape(g.id)}"] input`)?.focus(),0)}return}
  F[f.id]?.(new FormData(f),f)});
 window.addEventListener('hashchange',()=>{impArm=false;render();window.scrollTo(0,0)});
 
+checkBridgeHash();
 render();
 setInterval(tick,1000);setInterval(checkRem,15000);setTimeout(checkRem,11000);
 initDb().then(()=>{checkRem()});

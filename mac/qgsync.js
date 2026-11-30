@@ -86,8 +86,8 @@ function syncRems(D, out) {
 function syncCal(D, out) {
   const C = Application('Calendar'), cals = {};
   const names = Array.from(new Set((D.calNames || CALS).concat((D.events || []).map(s => s.cal))));
-  if (D.reset) { // grand ménage : on repart de calendriers vides (une seule commande par calendrier)
-    for (const n of names.concat([LEGACY])) { const c = getCal(C, n, false); if (c) { try { C.delete(c); } catch (e) {} } }
+  if (D.reset) { // grand ménage : on vide les calendriers Prépa (une commande par calendrier, sans les supprimer)
+    for (const n of names.concat([LEGACY])) { const c = getCal(C, n, false); if (c) { try { C.delete(c.events); } catch (e) { out.err.push('Ménage « ' + n + ' » : ' + e.message); } } }
     out.reset = true;
   }
   for (const n of names) cals[n] = getCal(C, n, true);
@@ -144,9 +144,13 @@ function syncCal(D, out) {
 }
 
 function syncAll(D) {
-  const out = { v: 2, rems: null, events: null, err: [] };
-  if (D.rems) { try { syncRems(D, out); } catch (e) { out.rems = null; out.err.push('Rappels : ' + e.message); } }
-  if (D.events) { try { syncCal(D, out); } catch (e) { out.events = null; out.err.push('Calendrier : ' + e.message); } }
+  const out = { v: 3, rems: null, events: null, err: [] };
+  // une page ouverte avant la mise à jour ne doit rien modifier : on lui demande de se recharger
+  if ((D.rems || D.events) && !D.from && !(D.rems && D.rems.length === 0 && D.events && D.events.length === 0)) { out.err.push('Page obsolète : recharge la page (Cmd + R)'); return out; }
+  out.from = D.from || null; out.to = D.to || null;
+  out.ms = {}; let t = Date.now();
+  if (D.rems) { try { syncRems(D, out); } catch (e) { out.rems = null; out.err.push('Rappels : ' + e.message); } out.ms.rems = Date.now() - t; t = Date.now(); }
+  if (D.events) { try { syncCal(D, out); } catch (e) { out.events = null; out.err.push('Calendrier : ' + e.message); } out.ms.cal = Date.now() - t; }
   return out;
 }
 

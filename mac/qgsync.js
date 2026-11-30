@@ -15,6 +15,8 @@ function keyOf(s) { const m = /qg:([A-Za-z0-9_-]+)/.exec(s || ''); return m ? m[
 function strip(s) { return String(s || '').replace(/\n?qg:[A-Za-z0-9_-]+/g, '').trim(); }
 function newKey() { return 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 function T(d) { return d ? d.getTime() : 0; }
+const T0 = Date.now(), BUDGET = 90000; // au-delà, on s'arrête proprement et la suite se fera à la synchro suivante
+function late() { return Date.now() - T0 > BUDGET; }
 function b64dec(b) { b = String(b).replace(/-/g, '+').replace(/_/g, '/'); while (b.length % 4) b += '=';
   if (typeof ObjC !== 'undefined') { const d = $.NSData.alloc.initWithBase64EncodedStringOptions(b, 0); return $.NSString.alloc.initWithDataEncoding(d, 4).js; }
   return Buffer.from(b, 'base64').toString('utf8'); }
@@ -44,7 +46,13 @@ function syncRems(D, out) {
     for (let i = 0; i < n; i++) {
       let k = keyOf(bd[i]), mod = md[i];
       if (!k) { if (cp[i]) continue; k = newKey(); try { refs[i].body = (bd[i] ? bd[i] + '\n' : '') + 'qg:' + k; } catch (e) {} mod = new Date(); }
-      items[k] = { ln: ln, ref: refs[i], name: nm[i], comp: !!cp[i], due: du[i] || null, mod: T(mod) };
+      const cur = { ln: ln, ref: refs[i], name: nm[i], comp: !!cp[i], due: du[i] || null, mod: T(mod) }, prev = items[k];
+      if (prev) { // même élément en double (synchro interrompue) : on garde celui de la nouvelle liste
+        const keepCur = prev.ln === LEGACY && ln !== LEGACY, drop = keepCur ? prev : cur;
+        if (cur.comp || prev.comp) (keepCur ? cur : prev).comp = true;
+        try { R.delete(drop.ref); } catch (e) {} if (keepCur) items[k] = cur; continue;
+      }
+      items[k] = cur;
     }
   }
   for (const k of (D.delRems || [])) if (items[k]) { try { R.delete(items[k].ref); } catch (e) {} delete items[k]; }
@@ -54,6 +62,7 @@ function syncRems(D, out) {
     return { ln: ln, ref: null, name: title, comp: !!done, due: due ? P(due) : null, mod: Date.now() };
   };
   for (const s of (D.rems || [])) {
+    if (late()) { out.partial = true; break; }
     const it = items[s.key], target = lists[s.list] ? s.list : names[0];
     try {
       if (!it) { if (!s.synced && !s.done) items[s.key] = make(target, s.key, s.title, s.due, false); continue; }
@@ -87,7 +96,12 @@ function syncCal(D, out) {
     for (let i = 0; i < n; i++) {
       let k = keyOf(de[i]), mod = md[i];
       if (!k) { k = newKey(); try { refs[i].description = (de[i] ? de[i] + '\n' : '') + 'qg:' + k; } catch (e) {} mod = new Date(); }
-      items[k] = { cn: cn, ref: refs[i], title: su[i], start: st[i], end: en[i], allDay: !!ad[i], desc: strip(de[i]), loc: lo[i] || '', mod: T(mod) };
+      const cur = { cn: cn, ref: refs[i], title: su[i], start: st[i], end: en[i], allDay: !!ad[i], desc: strip(de[i]), loc: lo[i] || '', mod: T(mod) }, prev = items[k];
+      if (prev) { // même événement en double (synchro interrompue) : on garde celui du nouveau calendrier
+        const keepCur = prev.cn === LEGACY && cn !== LEGACY;
+        try { C.delete((keepCur ? prev : cur).ref); } catch (e) {} if (keepCur) items[k] = cur; continue;
+      }
+      items[k] = cur;
     }
   }
   for (const k of (D.delEvents || [])) if (items[k]) { try { C.delete(items[k].ref); } catch (e) {} delete items[k]; }
@@ -98,6 +112,7 @@ function syncCal(D, out) {
     return { cn: cn, ref: ev, title: v.title, start: P(v.start), end: P(v.end), allDay: !!v.allDay, desc: v.desc || '', loc: v.loc || '', mod: Date.now() };
   };
   for (const s of (D.events || [])) {
+    if (late()) { out.partial = true; break; }
     const it = items[s.key], target = cals[s.cal] ? s.cal : names[0];
     try {
       if (!it) { if (!s.synced) items[s.key] = make(target, s.key, s, s.alarm); continue; }

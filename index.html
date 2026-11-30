@@ -216,7 +216,7 @@ async function flush(){wTimer=null;if(!ref){pend=false;return}if(writing){dirty=
  catch(e){setSync('Non synchronisé — gardé sur cet appareil');if(e&&e.code==='quota_exceeded')toast("L'espace de sauvegarde est plein : supprime d'anciens éléments.")}
  writing=false;if(dirty){dirty=false;return flush()}pend=false}
 async function initDb(){
- if(typeof claude==='undefined'){setSync('Enregistré sur cet appareil');ready=true;return}
+ if(typeof claude==='undefined'){if(!agentOK)setSync('Enregistré sur cet appareil');ready=true;return}
  let db=null,user=null,id=null;
  try{[db,user]=await Promise.all([claude.use('db'),claude.use('user')]);id=user?await user.id():null}catch(e){}
  if(!db||!id){setSync('Enregistré sur cet appareil');ready=true;return}
@@ -572,19 +572,19 @@ function applePayload(){const f=from30(),tb=S.tomb||[];
  const events=S.events.filter(e=>e.date>=f).map(e=>{const a=evApple(e);return{key:akey('events',e),cal:calOf(e),title:evTitle(e),start:a.start,end:a.end,allDay:a.allDay,loc:a.loc,desc:e.label||'',alarm:a.alarm,u:e.u||0,synced:!!e.ap}});
  return{rems,events,remLists:[L_T,L_R],calNames:[CAL_E,CAL_D,CAL_A],delRems:tb.filter(t=>t.c==='r').map(t=>t.key),delEvents:tb.filter(t=>t.c==='e').map(t=>t.key)}}
 /* agent local : synchro automatique sans bouton */
-const AGENT='http://127.0.0.1:47800';let agentOK=null,agentWas=null,agentBusy=false,agentAgain=false,agentT=null;
+const AGENT=location.port==='47800'?location.origin:'http://127.0.0.1:47800';let agentOK=null,agentWas=null,agentBusy=false,agentAgain=false,agentT=null;
 const isGH=()=>typeof claude==='undefined';
 async function agentPing(){if(!isGH())return false;try{const r=await fetch(AGENT+'/ping',{cache:'no-store'});agentOK=r.ok}catch(e){agentOK=false}return agentOK}
 function agentSoon(ms){if(!agentOK)return;clearTimeout(agentT);agentT=setTimeout(agentSync,ms||1500)}
-async function agentSync(){if(!isGH()||agentOK===false&&!(await agentPing()))return;if(agentBusy){agentAgain=true;return}agentBusy=true;
+async function agentSync(){if(!isGH()||agentOK===false&&!(await agentPing()))return;if(agentBusy){agentAgain=true;return}agentBusy=true;setSyncLabel();
  const ap=applePayload(),sent=[...ap.delRems,...ap.delEvents];
  try{const r=await fetch(AGENT+'/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({apple:ap,state:S})});const j=await r.json();agentOK=true;
   if(j.apple)applyBridge(j.apple,{quiet:true,sent})}catch(e){agentOK=false}
  agentBusy=false;setSyncLabel();if(agentOK!==agentWas){agentWas=agentOK;if(route()==='reglages'||route()==='taches'||route()==='rappels'||route()==='planning')render()}if(agentAgain){agentAgain=false;agentSync()}}
-async function agentStart(){if(!isGH())return;if(!(await agentPing())){setSyncLabel();return}
+async function agentStart(){if(!isGH())return;if(!(await agentPing())){setSyncLabel();return}setSyncLabel();
  try{const st=await (await fetch(AGENT+'/state',{cache:'no-store'})).json();if(st&&st.set&&(st.savedAt||0)>(S.savedAt||0)){S=norm(st);try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}render()}}catch(e){}
  agentSync()}
-function setSyncLabel(){if(!isGH()||ref)return;$('#sync').textContent=agentOK?'Synchro Apple active':'Enregistré sur cet appareil'}
+function setSyncLabel(){if(!isGH()||ref)return;$('#sync').textContent=agentOK?(agentBusy?'Synchro Apple en cours…':'Synchro Apple active'):'Enregistré sur cet appareil'}
 setInterval(()=>{if(document.visibilityState==='visible')agentOK?agentSync():(agentOK===false&&agentPing().then(ok=>ok&&agentStart()))},15000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&agentOK)agentSync()});
 window.addEventListener('focus',()=>{if(agentOK)agentSync()});

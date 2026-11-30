@@ -38,7 +38,10 @@ function syncRems(D, out) {
   const R = Application('Reminders'), lists = {};
   const names = Array.from(new Set((D.remLists || LISTS).concat((D.rems || []).map(s => s.list))));
   for (const n of names) lists[n] = getList(R, n, true);
-  const leg = names.indexOf(LEGACY) < 0 ? getList(R, LEGACY, false) : null; if (leg) lists[LEGACY] = leg;
+  // anciennes listes à vider dans la liste actuelle
+  const legs = (D.legacyLists || []).concat([LEGACY]).filter(n => names.indexOf(n) < 0);
+  for (const n of legs) { const l = getList(R, n, false); if (l) lists[n] = l; }
+  const isLeg = ln => legs.indexOf(ln) >= 0;
   const items = {};
   for (const ln in lists) {
     const L = lists[ln], refs = L.reminders(), n = refs.length; if (!n) continue;
@@ -48,7 +51,7 @@ function syncRems(D, out) {
       if (!k) { if (cp[i]) continue; k = newKey(); try { refs[i].body = (bd[i] ? bd[i] + '\n' : '') + 'qg:' + k; } catch (e) {} mod = new Date(); }
       const cur = { ln: ln, ref: refs[i], name: nm[i], comp: !!cp[i], due: du[i] || null, mod: T(mod) }, prev = items[k];
       if (prev) { // même élément en double (synchro interrompue) : on garde celui de la nouvelle liste
-        const keepCur = prev.ln === LEGACY && ln !== LEGACY, drop = keepCur ? prev : cur;
+        const keepCur = isLeg(prev.ln) && !isLeg(ln), drop = keepCur ? prev : cur;
         if (cur.comp || prev.comp) (keepCur ? cur : prev).comp = true;
         try { R.delete(drop.ref); } catch (e) {} if (keepCur) items[k] = cur; continue;
       }
@@ -66,7 +69,7 @@ function syncRems(D, out) {
     const it = items[s.key], target = lists[s.list] ? s.list : names[0];
     try {
       if (!it) { if (!s.synced && !s.done) items[s.key] = make(target, s.key, s.title, s.due, false); continue; }
-      if (it.ln === LEGACY && target !== LEGACY) {           // ancienne liste « Prépa » → nouvelle liste
+      if (isLeg(it.ln) && it.ln !== target) {               // ancienne liste → liste actuelle
         const apple = it.mod > (s.u || 0), title = apple ? it.name : s.title, due = apple ? (it.due ? F(it.due) : s.due) : s.due;
         const nu = make(target, s.key, title, due, it.comp || s.done); try { R.delete(it.ref); } catch (e) {} items[s.key] = nu; continue;
       }

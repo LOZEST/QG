@@ -523,7 +523,7 @@ function autoSync(){if(!canSync()||!S.set.autoApple)return;clearTimeout(syncT);s
 async function askFull(){try{const p=await desk.permissions.request(['full-access']);perms={...perms,...p}}catch(e){}
  if(perms['full-access']==='granted'){S.set.autoApple=true;save();syncApple({forceCal:true})}else{toast('Autorisation refusée.');render()}}
 function appleBlock(){if(!isApp)return agentOK?`<p><b>Synchro automatique active.</b> Tant que le site est ouvert, il se met à jour toutes les 15 secondes avec Calendrier et Rappels, dans les deux sens.</p>
- <p class="small" style="margin:0 0 12px">Calendriers « Prépa · École », « Prépa · DS », « Prépa · Autres » · listes « Prépa · Tâches » et « Prépa · Rappels ».${S.lastBridge?` Dernière synchro : ${esc(new Date(S.lastBridge).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}))}.`:''}</p>
+ <p class="small" style="margin:0 0 12px">Calendriers « Prépa · École », « Prépa · DS », « Prépa · Autres » · liste « Prépa » dans Rappels.${S.lastBridge?` Dernière synchro : ${esc(new Date(S.lastBridge).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}))}.`:''}</p>
  <div class="row2" style="margin:0"><button class="btn ghost" data-act="bridge">Synchroniser maintenant</button><button class="btn ghost" data-act="ics">Exporter un .ics</button></div>`
  :`<p>Pour synchroniser automatiquement avec Calendrier et Rappels, installe <b>QG Sync</b> sur ton Mac : double-clique « Installer QG Sync.command » dans le dossier mac du dépôt.</p>
  <p class="small" style="margin:0 0 12px">Déjà installé mais rien ne se passe ? Ouvre plutôt <a class="link" style="margin:0" href="http://localhost:47800">localhost:47800</a> : c’est le même site, servi par QG Sync.</p>
@@ -558,7 +558,7 @@ function vWidget(){const dl=daysLeft(),r=upRem()[0],td=todayTodos();
 /* ---------- rendu ---------- */
 /* ---------- pont QG Sync (site ↔ Calendrier / Rappels) ---------- */
 const akey=(k,x)=>x.k||((k==='todos'?'t':k==='rem'?'r':'e')+x.id);
-const CAL_E='Prépa · École',CAL_D='Prépa · DS',CAL_A='Prépa · Autres',L_T='Prépa · Tâches',L_R='Prépa · Rappels';
+const CAL_E='Prépa · École',CAL_D='Prépa · DS',CAL_A='Prépa · Autres',L_T='Prépa',L_R='Prépa',L_OLD=['Prépa · Tâches','Prépa · Rappels'];
 const calOf=e=>['DS','Concours blanc','Interro'].includes(e.type)?CAL_D:['Colle','SI','TP','Cours','TD'].includes(e.type)?CAL_E:CAL_A;
 const evTitle=e=>`${e.type==='Colle'?'Khôlle':e.type} ${e.type==='SI'?'':e.mat||''}`.trim();
 function evApple(e){const loc=(String(e.label).match(/salle\s+(\S+)/i)||[])[1];
@@ -573,8 +573,8 @@ function applePayload(){const f=from30(),t=to35(),tb=S.tomb||[],reset=S.calV!==C
   .concat(S.rem.filter(r=>!r.off||r.ap).map(r=>({key:akey('rem',r),list:L_R,title:r.t,due:r.at,done:!!r.off,u:r.u||0,synced:!!r.ap})));
  const events=S.events.filter(e=>e.date>=f&&e.date<t).map(e=>{const a=evApple(e);return{key:akey('events',e),cal:calOf(e),title:evTitle(e),start:a.start,end:a.end,allDay:a.allDay,loc:a.loc,desc:e.label||'',alarm:a.alarm,u:e.u||0,synced:!reset&&!!e.ap}});
  const ev=tb.filter(t=>t.c==='e').map(t=>t.key);
- return withCal?{rems,events,from:f,to:t,reset,remLists:[L_T,L_R],calNames:[CAL_E,CAL_D,CAL_A],delRems:tb.filter(t=>t.c==='r').map(t=>t.key),delEvents:reset?[]:ev}
-  :{rems,from:f,to:t,remLists:[L_T,L_R],delRems:tb.filter(t=>t.c==='r').map(t=>t.key)}}
+ return withCal?{rems,events,from:f,to:t,reset,remLists:[L_T],legacyLists:L_OLD,calNames:[CAL_E,CAL_D,CAL_A],delRems:tb.filter(t=>t.c==='r').map(t=>t.key),delEvents:reset?[]:ev}
+  :{rems,from:f,to:t,remLists:[L_T],legacyLists:L_OLD,delRems:tb.filter(t=>t.c==='r').map(t=>t.key)}}
 /* agent local : synchro automatique sans bouton */
 const AGENT=location.port==='47800'?location.origin:'http://127.0.0.1:47800';let agentOK=null,agentWas=null,agentBusy=false,agentAgain=false,agentT=null;
 const isGH=()=>typeof claude==='undefined';
@@ -611,7 +611,7 @@ function applyBridge(res,o={}){let nr=0,ne=0,dl=0,ch=0;const tb=new Set((S.tomb|
  if(Array.isArray(res.rems)){const M=new Map();S.todos.forEach(x=>M.set(akey('todos',x),['todos',x]));S.rem.forEach(x=>M.set(akey('rem',x),['rem',x]));const seen=new Set();
   for(const a of res.rems){seen.add(a.key);const m=M.get(a.key);
    if(!m){if(a.done||tb.has(a.key))continue;
-    if(a.list===L_R)S.rem.push({id:nid(),k:a.key,t:a.title,at:a.due||dkey()+'T09:00',rep:'',off:false,ap:true,u:a.mod});
+    if(a.due&&!/T08:00$/.test(a.due)&&!/T00:00$/.test(a.due))S.rem.push({id:nid(),k:a.key,t:a.title,at:a.due||dkey()+'T09:00',rep:'',off:false,ap:true,u:a.mod});
     else S.todos.push({id:nid(),k:a.key,t:a.title,mat:'',due:a.due?a.due.slice(0,10):'',prio:'normale',done:false,ap:true,u:a.mod});nr++;continue}
    const[kind,x]=m;if(!x.ap||x.k!==a.key)ch++;x.k=a.key;x.ap=true;
    if(a.mod>(x.u||0)){const before=JSON.stringify(x);

@@ -672,7 +672,10 @@ function accountBlock(){if(!isGH())return'';
  <form id="f-sb" class="form" style="margin:0"><label class="wide">E-mail<input name="email" type="email" required autocomplete="email"></label><label class="wide">Mot de passe<input name="pw" type="password" required minlength="6" autocomplete="current-password"></label>
  <button class="btn" name="go" value="in">Se connecter</button><button class="btn ghost" name="go" value="up">Créer mon compte</button></form></section>`}
 const route=()=>{const h=location.hash.slice(1);return V[h]?h:'aujourdhui'};
-function render(){const dl=daysLeft(),wk=Math.floor(Math.max(0,dl)/7);
+let renderLater=false;
+const typing=()=>{const a=document.activeElement;return !!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.closest('#view,#widget,#zen')&&!a.classList.contains('p-mat'))};
+document.addEventListener('focusout',()=>setTimeout(()=>{if(renderLater&&!typing()){renderLater=false;render()}},150));
+function render(force){if(!force&&typing()){renderLater=true;return}renderLater=false;const dl=daysLeft(),wk=Math.floor(Math.max(0,dl)/7);
  $('#count').innerHTML=dl>0?`<span class="j">J-${dl}</span> · ${esc(S.set.cname)}`:`<span class="j">${dl===0?'Jour J':'Terminé'}</span>`;
  if(document.body.classList.contains('widget'))$('#widget').innerHTML=vWidget();
  else{const r=route();$('#view').innerHTML=V[r]();$$('#tabs a').forEach(a=>a.getAttribute('href')==='#'+r?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'))}
@@ -740,9 +743,9 @@ const F={
 };
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;
  if(f.classList.contains('evedit')){calDirty=true;const ev=find('events',f.dataset.id),d=new FormData(f);if(ev){Object.assign(ev,{date:d.get('date'),h:d.get('h')||'',type:d.get('type'),mat:d.get('mat'),label:d.get('label').trim(),plan:false,u:Date.now()})}editEv=null;save();toast('Planning modifié.');return}
- if(f.classList.contains('addstep')){const g=find('goals',f.dataset.goal),v=new FormData(f).get('s').trim();if(g&&v){g.steps.push({t:v,d:false});save();setTimeout(()=>$(`.addstep[data-goal="${CSS.escape(g.id)}"] input`)?.focus(),0)}return}
- let fd;try{fd=new FormData(f,e.submitter)}catch(x){fd=new FormData(f)}F[f.id]?.(fd,f)});
-window.addEventListener('hashchange',()=>{impArm=false;render();window.scrollTo(0,0)});
+ if(f.classList.contains('addstep')){const g=find('goals',f.dataset.goal),v=new FormData(f).get('s').trim();if(g&&v){g.steps.push({t:v,d:false});save();render(true);setTimeout(()=>$(`.addstep[data-goal="${CSS.escape(g.id)}"] input`)?.focus(),0)}return}
+ let fd;try{fd=new FormData(f,e.submitter)}catch(x){fd=new FormData(f)}F[f.id]?.(fd,f);if(document.activeElement&&document.activeElement.blur&&f.id!=='f-quick')document.activeElement.blur();render(true);if(f.id==='f-quick')setTimeout(()=>$('#f-quick input')?.focus(),0)});
+window.addEventListener('hashchange',()=>{impArm=false;render(true);window.scrollTo(0,0)});
 
 checkBridgeHash();
 sbInit();

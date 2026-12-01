@@ -37,8 +37,8 @@ const C = {
   red: dyn('#b42318', '#f97066'),
   green: dyn('#2f6f4f', '#7fc8a0'),
 };
-const AK = dyn('#d9702b', '#f0a05a');
-const AKH = [C.line, dyn('#f3d3bd', '#5a3a24'), dyn('#eba878', '#8a552f'), dyn('#e0884a', '#bd7440'), AK];
+const AK = dyn('#f2470c', '#ff5314');
+const AKH = [C.line, dyn('#ffd3c0', '#4d1a07'), dyn('#ff9f75', '#8f2c0a'), dyn('#ff6a33', '#cc3f0e'), AK];
 const HEAT = [dyn('#ececec', '#262626'), dyn('#cfd8d2', '#2f4a3b'), dyn('#97b5a4', '#3f7458'), dyn('#5c8a72', '#5fa27d'), dyn('#2f6f4f', '#8fd4ad')];
 
 // ---------- dates ----------

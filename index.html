@@ -156,7 +156,7 @@ body.widget #widget{display:block}
 .ak-week i.on{background:var(--ak);border-color:var(--ak)}.ak-week div.now i{outline:2px solid var(--mute);outline-offset:2px}.ak-week i.fut{opacity:.45}
 .heat{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,12px);grid-auto-columns:12px;gap:3px;margin:8px 0}.heat i{border-radius:3px;background:var(--line)}
 .heat i.l1{background:color-mix(in srgb,var(--ak) 30%,var(--line))}.heat i.l2{background:color-mix(in srgb,var(--ak) 55%,var(--line))}.heat i.l3{background:color-mix(in srgb,var(--ak) 80%,var(--line))}.heat i.l4{background:var(--ak)}.heat i.fut{background:none}
-:root{--ak:light-dark(#d9702b,#f0a05a)}
+:root{--ak:light-dark(#f2470c,#ff5314)}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -318,7 +318,7 @@ async function ankiOpen(){if(agentOK===null)await agentPing();if(agentOK){try{co
  else location.href='anki://'}
 function ankiAuto(){if(agentOK&&agentV>=4&&document.visibilityState==='visible')ankiGet(true)}
 function ankiHash(){if(location.hash!=='#anki-open')return false;history.replaceState(null,'',location.pathname+location.search+'#anki');render(true);ankiOpen();return true}
-const FLAME='<svg viewBox="0 0 44 52" aria-hidden="true"><path d="M22 2c2 9 12 14 12 27a12 12 0 0 1-24 0c0-6 3-10 6-13 0 5 2 8 5 9-2-8 0-16 1-23z" fill="var(--ak)"/><path d="M22 28c3 4 6 6 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z" fill="light-dark(#f6c56b,#f7d27f)"/></svg>';
+const FLAME='<svg viewBox="0 0 44 52" aria-hidden="true"><path d="M22 2c2 9 12 14 12 27a12 12 0 0 1-24 0c0-6 3-10 6-13 0 5 2 8 5 9-2-8 0-16 1-23z" fill="var(--ak)"/><path d="M22 28c3 4 6 6 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z" fill="light-dark(#ffb300,#ffc21a)"/></svg>';
 V.anki=()=>{const a=ankiStats(),k=dkey(),idx=todayIdx(),d=ankiD(),on=agentOK&&agentV>=4;
  const lvl=n=>n<=0?'':n<20?'l1':n<50?'l2':n<100?'l3':'l4',start=dAdd(k,-idx-7*19);
  const heat=[...Array(140)].map((_,i)=>{const x=dAdd(start,i);return`<i class="${x>k?'fut':lvl(d[x]||0)}" title="${esc(fdate(x))} : ${d[x]||0} carte${(d[x]||0)>1?'s':''}"></i>`}).join('');

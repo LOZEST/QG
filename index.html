@@ -368,7 +368,7 @@ V.erreurs=()=>{const d=errDue(),tc={};for(const e of S.errs)tc[e.type]=(tc[e.typ
  <ul class="list" id="elist">${eList()}</ul></section>`};
 
 let edPrev=[],edTxt='';
-const SUBJ=[[/math/i,'Maths'],[/physi/i,'Physique'],[/chimi/i,'Chimie'],[/(ing[ée]ni|industri|\bS\.?I\.?\b|mod[ée]lisation)/i,'SI'],[/(informati|\bipt\b|\binfo\b|num[ée]rique)/i,'Info'],[/(fran[cç]ais|lettres|culture g|philo)/i,'Français'],[/(anglais|\blv ?1\b|langue)/i,'Anglais']];
+const SUBJ=[[/math/i,'Maths'],[/(physi|\bphy)/i,'Physique'],[/chimi/i,'Chimie'],[/(ing[ée]ni|industri|\bS\.?I\.?\b|\bs2i\b|mod[ée]lisation)/i,'SI'],[/(informati|\bipt\b|\binfo\b|num[ée]rique)/i,'Info'],[/(fran[cç]ais|lettres|culture g|philo|\bfr\b)/i,'Français'],[/(anglais|\bang|\blv ?1\b|langue)/i,'Anglais']];
 function parseED(txt){const out=[];let cur='';
  for(let line of String(txt).split(/\r?\n/)){line=line.trim().replace(/\b(lv|s|t|p)\s?\d\b/gi,' ');if(!line)continue;const m=SUBJ.find(([r])=>r.test(line));
   if(m){cur=S.set.subjects.find(s=>s.toLowerCase()===m[1].toLowerCase())||m[1];line=line.replace(/^\D*/,'')}
@@ -390,7 +390,7 @@ function parsePlus(pages){const out=[],seen=new Set();
   for(const line of String(p.text||'').split('\n')){const m=SUBJ.find(([r])=>r.test(line));if(m)cur=mapMat(m[1]);if(!cur)continue;
    const dm=line.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/),date=dm?`${dm[3].length===2?'20'+dm[3]:dm[3]}-${pad(+dm[2])}-${pad(+dm[1])}`:'';
    for(const c of line.replace(/\d{1,2}\/\d{1,2}\/\d{2,4}/g,' ').split('\t')){const g=c.trim().match(/^(\d{1,2}(?:[.,]\d{1,2})?)(?:\s*\/\s*(\d{1,3}))?$/);if(!g)continue;
-    const v=parseFloat(g[1].replace(',','.')),mx=g[2]?+g[2]:20;if(!(mx>0)||v>mx)continue;const k='plus:'+[date,cur,v,mx].join('|');if(seen.has(k))continue;seen.add(k);
+    const v=parseFloat(g[1].replace(',','.')),mx=g[2]?+g[2]:20;if(!(mx>0)||v>mx)continue;const k='plus~'+[date,cur,v,mx].join('|');if(seen.has(k))continue;seen.add(k);
     out.push({k,mat:cur,v,max:mx,coef:1,type:'Colle',date:date||dkey(),label:p.title||'+PLUS',on:true})}}}
  return out}
 function addGrades(L){for(const g of L)S.grades.push({id:nid(),k:g.k,mat:g.mat,v:g.v,max:g.max,coef:g.coef,type:g.type,date:g.date||dkey(),label:g.label||''})}
@@ -404,7 +404,7 @@ async function notesGet(src,extra,quiet){if(nt.busy)return;nt.busy=src;nt.msg=''
  else if(j.ok&&src==='ed'){const L=(j.grades||[]).filter(g=>!hasK(g.k)).map(g=>({...g,mat:mapMat(g.mat),type:mapType(g.type),on:!g.ns}));S.set.notesAt=Date.now();
   if(quiet){const add=L.filter(g=>g.on);addGrades(add);skipK(L.filter(g=>!g.on));if(add.length)toast(add.length+(add.length>1?' nouvelles notes':' nouvelle note')+' d’École Directe.')}
   else{nt.prev=L;nt.pages=[];nt.msg=L.length?'':'Aucune nouvelle note sur École Directe.'}save()}
- else if(j.ok&&src==='plus'){nt.pages=j.pages||[];nt.prev=parsePlus(nt.pages).filter(g=>!hasK(g.k));
+ else if(j.ok&&src==='plus'){const old=g=>g.k&&/^plus:.*\|/.test(g.k),nOld=S.grades.filter(old).length;if(nOld){S.grades=S.grades.filter(g=>!old(g));save();toast(nOld+' note'+(nOld>1?'s':'')+' +PLUS mal lue'+(nOld>1?'s':'')+' supprimée'+(nOld>1?'s':'')+'.')}S.set.ntSkip=(S.set.ntSkip||[]).filter(k=>!/^plus:.*\|/.test(k));nt.pages=j.pages||[];nt.prev=(j.grades&&j.grades.length?j.grades.map(g=>({...g,mat:mapMat(g.mat),type:'Colle',date:g.date||dkey(),on:true})):parsePlus(nt.pages)).filter(g=>!hasK(g.k));
   nt.msg=nt.prev.length?'':`Connecté à +PLUS (${nt.pages.length} page${nt.pages.length>1?'s':''} lue${nt.pages.length>1?'s':''}), mais aucune nouvelle note reconnue. Regarde « Pages lues » ci-dessous.`}
  render()}
 function notesAuto(){if(S.set.autoNotes&&agentV>=4&&!nt.busy&&!nt.need&&document.visibilityState==='visible'&&Date.now()-(S.set.notesAt||0)>20*36e5&&Date.now()-ntTried>36e5)notesGet('ed',{},true)}

@@ -236,6 +236,7 @@ class Page(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.lines, self.cur, self.links, self.forms, self.skip, self.link, self.title, self.in_title = [], [], [], [], 0, None, '', False
+        self.tables, self.cell = [], None  # tableaux : liste de lignes, chaque ligne = liste de cellules (texte)
 
     def handle_starttag(self, tag, a):
         a = dict(a)
@@ -249,8 +250,15 @@ class Page(HTMLParser):
             self.forms.append({'action': a.get('action', ''), 'inputs': {}})
         elif tag == 'input' and self.forms and a.get('name'):
             self.forms[-1]['inputs'][a['name']] = a.get('value', '')
+        if tag == 'table':
+            self.tables.append([])
+        elif tag == 'tr' and self.tables:
+            self.tables[-1].append([])
         if tag in ('td', 'th'):
             self.cur.append('\t')
+            if self.tables and self.tables[-1]:
+                self.cell = []
+                self.tables[-1][-1].append('')
         if tag in ('tr', 'br', 'p', 'div', 'li', 'h1', 'h2', 'h3', 'h4', 'table', 'section'):
             self.flush()
 
@@ -264,6 +272,9 @@ class Page(HTMLParser):
             self.links.append(self.link)
             self.link = None
             self.cur.append(' ')
+        if tag in ('td', 'th') and self.cell is not None:
+            self.tables[-1][-1][-1] = ' '.join(''.join(self.cell).split())
+            self.cell = None
         if tag in ('tr', 'p', 'div', 'li', 'h1', 'h2', 'h3', 'h4', 'table'):
             self.flush()
 
@@ -275,6 +286,8 @@ class Page(HTMLParser):
         if self.link is not None:
             self.link['text'] += d
         self.cur.append(d)
+        if self.cell is not None:
+            self.cell.append(d)
 
     def flush(self):
         s = re.sub(r'[  ]+', ' ', ''.join(self.cur)).strip(' \t')
@@ -300,6 +313,43 @@ def login_form(p):
         if any(k.startswith('auth-') or k.startswith('token-') for k in f['inputs']) or 'login_view-current_step' in f['inputs']:
             return f
     return None
+
+
+def school_year():
+    t = time.localtime()
+    return t.tm_year if t.tm_mon >= 8 else t.tm_year - 1
+
+
+def plus_grades(p):
+    """Tableau « Mes notes de colle » de +PLUS : une ligne par semaine (« S1: 21/09-25/09 »), une colonne par matière."""
+    out, y0 = [], school_year()
+    for t in p.tables:
+        rows = [r for r in t if any(c.strip() for c in r)]
+        if not rows or not re.match(r'\s*semaine', rows[0][0], re.I):
+            continue
+        head = rows[0]
+        for r in rows[1:]:
+            w = re.match(r'\s*S?\s*(\d+)\s*:\s*(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?', r[0])
+            if w:
+                d, m = int(w.group(2)), int(w.group(3))
+                y = int(w.group(4)) if w.group(4) else (y0 if m >= 8 else y0 + 1)
+                y = y + 2000 if y < 100 else y
+                date, wk = f'{y:04d}-{m:02d}-{d:02d}', 'S' + w.group(1)
+            else:
+                date, wk = '', r[0].strip()[:20]
+            for i, cell in enumerate(r[1:], 1):
+                if i >= len(head):
+                    break
+                g = re.match(r'^[^\d]{0,3}?(\d{1,2}(?:[.,]\d{1,2})?)(?!\d)(?:\s*/\s*(\d{1,3}))?', cell.strip()) \
+                    or re.search(r'[▶►▸]\s*(\d{1,2}(?:[.,]\d{1,2})?)(?!\d)(?:\s*/\s*(\d{1,3}))?', cell)
+                if not g:
+                    continue  # vide, « a » (absent)…
+                v, mx = num(g.group(1)), num(g.group(2)) or 20
+                if v is None or v > mx:
+                    continue
+                out.append({'k': f'plus:{wk}:{head[i].strip()}', 'src': '+PLUS', 'mat': head[i].strip(), 'label': f'Khôlle {wk}',
+                            'type': 'Colle', 'v': v, 'max': mx, 'coef': 1, 'date': date, 'ns': False})
+    return out
 
 
 WANT = re.compile(r'note|colle|kh[oô]lle|r[ée]sultat|bulletin|[ée]valuation|devoir|interro|ds\b', re.I)
@@ -362,13 +412,16 @@ def run_plus(body, store):
         if u not in seen and WANT.search(l['text'] + ' ' + pu.path):
             seen.add(u)
     pages.append({'url': url, 'title': p.title.strip(), 'text': p.text()[:20000]})
+    grades = plus_grades(p)
     for u in list(seen)[:8]:
         c, _, b, real = web.req(u)
         if c == 200:
             q = parse(b)
             pages.append({'url': real, 'title': q.title.strip(), 'text': q.text()[:20000]})
+            grades += plus_grades(q)
     uniq = {m['url']: m for m in menu}
-    return {'ok': True, 'src': 'plus', 'pages': pages, 'menu': list(uniq.values())[:80], 'at': int(time.time() * 1000)}
+    dedup = {g['k']: g for g in grades}
+    return {'ok': True, 'src': 'plus', 'grades': list(dedup.values()), 'pages': pages, 'menu': list(uniq.values())[:80], 'at': int(time.time() * 1000)}
 
 
 def run(body, store):

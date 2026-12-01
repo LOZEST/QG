@@ -399,7 +399,7 @@ async function notesGet(src,extra,quiet){if(nt.busy)return;nt.busy=src;nt.msg=''
  try{const r=await fetch(AGENT+'/notes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({src,...(extra||{})})});j=await r.json()}
  catch(e){j={err:'QG Sync ne répond pas : il doit tourner sur ton Mac.'}}
  nt.busy='';nt.src=src;nt.need=null;
- if(j.need==='qcm'||j.need==='code'){nt.need=j;if(quiet)toast(SRC[src]+' pose une question de sécurité : ouvre Notes pour répondre.')}
+ if(j.need==='qcm'||j.need==='code'){nt.need=j;if(quiet)toast(SRC[src]+' pose une question de sécurité : va dans Notes et clique sur « '+SRC[src]+' » pour y répondre.')}
  else if(j.err){nt.msg=j.err;if(quiet&&j.need!=='creds')toast(j.err)}
  else if(j.ok&&src==='ed'){const L=(j.grades||[]).filter(g=>!hasK(g.k)).map(g=>({...g,mat:mapMat(g.mat),type:mapType(g.type),on:!g.ns}));S.set.notesAt=Date.now();
   if(quiet){const add=L.filter(g=>g.on);addGrades(add);skipK(L.filter(g=>!g.on));if(add.length)toast(add.length+(add.length>1?' nouvelles notes':' nouvelle note')+' d’École Directe.')}

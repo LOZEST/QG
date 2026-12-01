@@ -75,6 +75,9 @@ def ssl_context():
 class Web:
     def __init__(self):
         self.jar = http.cookiejar.CookieJar()
+        self.last_headers = []
+        self.hist = []
+        self.last_fa = None
         self.op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar), urllib.request.HTTPSHandler(context=ssl_context()))
 
     def req(self, url, data=None, headers=None, method=None):
@@ -85,6 +88,7 @@ class Web:
         r = urllib.request.Request(url, data=data, headers=h, method=method)
         try:
             with self.op.open(r, timeout=TIMEOUT) as resp:
+                self.last_headers = list(resp.headers.keys())
                 return resp.status, dict(resp.headers), resp.read().decode('utf-8', 'replace'), resp.geturl()
         except urllib.error.HTTPError as e:
             return e.code, dict(e.headers or {}), e.read().decode('utf-8', 'replace'), url
@@ -118,9 +122,14 @@ def ed_headers(token=None, gtk=None):
     return h
 
 
-def ed_call(web, path, payload, token=None, gtk=None):
+def ed_call(web, path, payload, token=None, gtk=None, fa_token=None):
     sep = '&' if '?' in path else '?'
-    code, headers, body, _ = web.req(f'{ED_API}{path}{sep}v={ED_VER}', 'data=' + json.dumps(payload, ensure_ascii=False), ed_headers(token, gtk), 'POST')
+    h = ed_headers(token, gtk)
+    if fa_token:
+        h['2FA-Token'] = fa_token
+    code, headers, body, _ = web.req(f'{ED_API}{path}{sep}v={ED_VER}', 'data=' + json.dumps(payload, ensure_ascii=False), h, 'POST')
+    web.last_fa = {k.lower(): v for k, v in headers.items()}.get('2fa-token') or getattr(web, 'last_fa', None)
+    getattr(web, 'hist', []).append([path.split('?')[0], code, sorted(k for k in headers if k.lower().startswith('x-') or '2fa' in k.lower())])
     try:
         j = json.loads(body)
     except ValueError:
@@ -191,7 +200,7 @@ def run_ed(body, store):
             choice = p['raw'][i]
         except (ValueError, IndexError, TypeError):
             raise Stop({'err': 'Réponse invalide.'})
-        j, tok = ed_call(web, '/connexion/doubleauth.awp?verbe=post', {'choix': choice}, token=p['token'])
+        j, tok = ed_call(web, '/connexion/doubleauth.awp?verbe=post', {'choix': choice}, token=p['token'], fa_token=p.get('fa'))
         if j.get('code') != 200:
             raise Stop({'err': 'Mauvaise réponse à la question de sécurité. Recommence.'})
         fa = {'cn': j['data'].get('cn'), 'cv': j['data'].get('cv')}
@@ -210,10 +219,15 @@ def run_ed(body, store):
         j, tok = ed_login(web, ident, pw, fa)
         code = j.get('code')
         if code == 250:
-            q, _ = ed_call(web, '/connexion/doubleauth.awp?verbe=get', {}, token=tok)
+            fa_tok = getattr(web, 'last_fa', None)
+            q, _ = ed_call(web, '/connexion/doubleauth.awp?verbe=get', {}, token=tok, fa_token=fa_tok)
             d = q.get('data') or {}
             raw = d.get('propositions') or []
-            st['pending'] = {'token': q.get('token') or tok, 'raw': raw, 't': time.time()}
+            if not raw:  # diagnostic sans données personnelles
+                return {'err': 'École Directe n’a pas envoyé la question de sécurité.', 'debug': {'login_keys': sorted(j.keys()), 'login_token': bool(j.get('token')),
+                         'hist': web.hist[-4:], 'q_code': q.get('code'), 'q_msg': q.get('message'), 'q_keys': sorted(q.keys()),
+                        'q_data_keys': sorted(d.keys()) if isinstance(d, dict) else str(type(d))}}
+            st['pending'] = {'token': q.get('token') or tok, 'fa': web.last_fa or fa_tok, 'raw': raw, 't': time.time()}
             return {'need': 'qcm', 'question': b64d(d.get('question', '')), 'choices': [b64d(x) for x in raw]}
         if code != 200:
             raise Stop({'err': ED_ERR.get(code, f'École Directe a refusé la connexion (code {code} : {j.get("message", "")}).')})

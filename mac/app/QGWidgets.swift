@@ -431,29 +431,28 @@ private struct FlameCore: Shape {
     }
 }
 
-/// Grise au départ ; la couleur s'allume depuis le cœur jaune et s'étend vers l'extérieur.
+/// Grise au départ ; une petite flamme colorée naît dans le cœur jaune et grandit
+/// en gardant la forme de la flamme jusqu'à la remplir.
 private struct Flame: View {
     let height: CGFloat
     let progress: Double     // 0…1
     var body: some View {
         let p = min(max(progress, 0), 1)
-        let w = height * 100 / 120
-        let unit = height / 120                       // 1 unité du dessin
-        let radius = p <= 0 ? 0 : (8 + p * 84) * unit // cercle centré sur le cœur
+        let k = 0.32 + 0.68 * p
         ZStack {
             FlameOuter().fill(ash)
             FlameCore().fill(ashCore)
-            ZStack {
-                FlameOuter().fill(fire)
-                FlameCore().fill(fireCore)
-            }
-            .mask {
-                Circle()
-                    .frame(width: radius * 2, height: radius * 2)
-                    .position(x: w / 2, y: 90 * unit)
+            if p > 0 {
+                ZStack {
+                    FlameOuter().fill(fire)
+                    FlameCore().fill(fireCore)
+                }
+                .mask {
+                    FlameOuter().scaleEffect(k, anchor: UnitPoint(x: 0.5, y: 92.0 / 120.0))
+                }
             }
         }
-        .frame(width: w, height: height)
+        .frame(width: height * 100 / 120, height: height)
     }
 }
 
@@ -496,11 +495,10 @@ struct OpenAnkiIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         await MainActor.run {
             let ws = NSWorkspace.shared
-            if let url = ws.urlForApplication(withBundleIdentifier: "net.ankiweb.dtop") {
-                ws.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
-            } else if let url = URL(string: "anki://") {
-                ws.open(url)
-            }
+            let ids = ["net.ankiweb.anki", "net.ankiweb.dtop"]
+            let url = ids.lazy.compactMap { ws.urlForApplication(withBundleIdentifier: $0) }.first
+                ?? URL(fileURLWithPath: "/Applications/Anki.app")
+            ws.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
         }
         return .result()
     }
@@ -558,14 +556,14 @@ struct AnkiView: View {
         .foregroundStyle(fire)
     }
 
+    /// « 21 / 30 cartes » en cours, « 30 cartes » quand tout est fait.
     private func todayLine(_ a: QGData.AnkiStats) -> (String, Bool) {
         if let due = a.due {
-            if due == 0 && a.today > 0 { return ("Tout est fait", true) }
-            if a.today == 0 { return ("\(due) cartes à faire", true) }
-            return ("\(a.today) / \(a.today + due) cartes", false)
+            if due == 0 { return ("\(a.today) carte\(a.today > 1 ? "s" : "")", false) }
+            return ("\(a.today) / \(a.today + due) cartes", a.today == 0)
         }
-        if a.today > 0 { return ("\(a.today) carte\(a.today > 1 ? "s" : "") aujourd'hui", false) }
-        return (a.streak > 0 ? "Révise pour garder ta série" : "Pas encore révisé", true)
+        if a.today > 0 { return ("\(a.today) carte\(a.today > 1 ? "s" : "")", false) }
+        return ("Pas encore révisé", true)
     }
 
     private func small(_ a: QGData.AnkiStats) -> some View {
@@ -598,13 +596,14 @@ struct AnkiView: View {
                     HStack {
                         Text("Aujourd'hui").font(.system(size: 12)).foregroundStyle(.secondary)
                         Spacer()
-                        Text(a.due != nil ? "\(a.today) / \(a.today + (a.due ?? 0))" : line.0)
-                            .font(.system(size: 12, weight: .medium).monospacedDigit())
+                        Text(line.0)
+                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                            .lineLimit(1)
                     }
                     ProgressView(value: a.progress).tint(fire)
                 }
                 AnkiWeek(a: a, dot: 14, gap: 7)
-                Text("🏆 Record : \(a.record) j").font(.system(size: 11)).foregroundStyle(.secondary)
+                Text("Record : \(a.record) j").font(.system(size: 11)).foregroundStyle(.secondary)
             }
         }
     }
@@ -678,19 +677,12 @@ struct FocusView: View {
                         .tint(color)
                         .padding(.top, 10)
                         Spacer(minLength: 6)
-                        HStack(spacing: 5) {
-                            Image(systemName: mode == .running ? "pause.fill" : "play.fill").font(.system(size: 10))
-                            Text(hint(mode)).font(.system(size: 11)).lineLimit(1).minimumScaleFactor(0.8)
-                        }
-                        .foregroundStyle(.secondary)
                     }
                     if family != .systemSmall {
                         Rectangle().fill(Color.secondary.opacity(0.25)).frame(width: 0.5).padding(.vertical, 6).padding(.horizontal, 18)
                         VStack(alignment: .leading, spacing: 12) {
                             stat("Aujourd'hui", entry.data.focusToday)
                             stat("7 jours", entry.data.focusWeek)
-                            Text("2 appuis : \(mode == .stopped ? "changer la durée" : "remettre à zéro")")
-                                .font(.system(size: 10)).foregroundStyle(.secondary)
                         }
                         .frame(width: 120, alignment: .leading)
                     }

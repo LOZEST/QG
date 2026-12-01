@@ -198,7 +198,7 @@ function sample(){const t=dkey(),tm=dkey(addDays(1)),ex=true;return{v:1,virgin:t
  goals:[{id:nid(),t:'Passer au-dessus de 12 de moyenne en physique',hz:'Ce semestre',due:'',steps:[{t:'Refaire tous les TD de mécanique',d:true},{t:'Une fiche par chapitre',d:false},{t:'Deux sujets de concours en conditions réelles',d:false}],ex}],
  rem:[],week:[],errs:[{id:nid(),mat:'Maths',chap:'Suites',src:'DS',type:'Méthode',err:'Récurrence : hérédité montrée sans écrire l’hypothèse au rang n',fix:'Écrire « Supposons P(n) vraie pour un n fixé », puis montrer P(n+1) à partir de P(n).',date:dkey(),next:dkey(),lvl:0,ex}],events:[],
  grades:[],focus:{},set:{...DEFSET}}}
-function norm(s){if(!s||typeof s!=='object')s={};for(const k of['todos','goals','rem','week','grades','events','errs','tomb'])if(!Array.isArray(s[k]))s[k]=[];
+function norm(s){if(!s||typeof s!=='object')s={};for(const k of['todos','goals','targets','rem','week','grades','events','errs','tomb'])if(!Array.isArray(s[k]))s[k]=[];
  if(!s.focus||typeof s.focus!=='object')s.focus={};s.set=Object.assign({...DEFSET},s.set||{});
  if(!Array.isArray(s.set.subjects)||!s.set.subjects.length)s.set.subjects=[...DEFSET.subjects];
  for(const g of s.goals)if(!Array.isArray(g.steps))g.steps=[];
@@ -321,7 +321,29 @@ V.taches=()=>`<h1>Tâches</h1><form id="f-todo" class="form">
  <input id="tq" type="search" placeholder="Rechercher" value="${esc(tq)}" aria-label="Rechercher">${syncBtn('Synchroniser avec Rappels')}</div>
  <ul class="list" id="tlist">${tList()}</ul>`;
 
-V.objectifs=()=>`<h1>Objectifs</h1><form id="f-goal" class="form"><label class="wide">Objectif<input name="t" required placeholder="Nouvel objectif"></label>
+/* ---------- objectifs de moyenne ---------- */
+const TT={'':'toutes les notes',DS:'devoirs (sans les khôlles)',Colle:'khôlles'};
+const inT=(g,t)=>!t||(t==='Colle'?g.type==='Colle':g.type!=='Colle');
+const f1=n=>(Math.ceil(n*10-1e-9)/10).toFixed(1).replace('.',',').replace(',0','');
+function tStat(t){let w=0,c=0,n=0;for(const g of S.grades){if((t.mat&&g.mat!==t.mat)||!inT(g,t.typ))continue;const v=g.v/g.max*20,k=+g.coef||0;if(isNaN(v)||!k)continue;w+=v*k;c+=k;n++}
+ const nc=+t.nc||1,T=+t.v;return{cur:c?w/c:null,n,nc,need:(T*(c+nc)-w)/nc,k20:T>=20?Infinity:Math.ceil((T*c-w)/(nc*(20-T))-1e-9)}}
+function tLine(t){const s=tStat(t),T=+t.v,c=`(coef ${String(s.nc).replace('.',',')})`;
+ if(s.cur==null)return`Pas encore de note : vise ${f1(T)} dès la première.`;
+ if(s.cur>=T)return s.need<=0?`Atteint, avec de la marge : même un 0 au prochain devoir ${c} te laisse au-dessus.`:`Atteint. Pour rester au-dessus, il te faut au moins ${f1(s.need)} au prochain devoir ${c}.`;
+ if(s.need<=20)return`Il te faut ${f1(s.need)} au prochain devoir ${c} pour l’atteindre.`;
+ return`Il faudrait ${f1(s.need)} au prochain devoir ${c} : pas faisable d’un coup. Même avec des 20, il faudrait ${s.k20} devoir${s.k20>1?'s':''} de suite : c’est un objectif sur le long terme.`}
+function tCard(t){const s=tStat(t),T=+t.v,pct=s.cur==null?0:Math.min(100,Math.round(s.cur/T*100)),ok=s.cur!=null&&s.cur>=T;
+ return`<article data-id="${esc(t.id)}"><div class="gh"><span class="hz">${esc(t.mat||'Moyenne générale')} · ${esc(TT[t.typ||''])} · ${s.n} note${s.n>1?'s':''}</span><button class="x" data-act="tgt-del" aria-label="Supprimer l'objectif de moyenne">×</button></div>
+ <h3>${s.cur==null?'—':esc(fmtN(s.cur))} <span class="small" style="font-weight:400">sur un objectif de</span> ${esc(f1(T))}</h3>
+ <div class="prog"><div class="bar"><i style="width:${pct}%${ok?';background:var(--ok,#2f6f4f)':''}"></i></div><b>${ok?'atteint':pct+' %'}</b></div><p class="small" style="margin:0">${esc(tLine(t))}</p></article>`}
+function tForm(){const mats=[...new Set([...S.set.subjects,...S.grades.map(g=>g.mat).filter(Boolean)])];
+ return`<form id="f-tgt" class="form"><label>Moyenne<select name="mat"><option value="">Générale</option>${mats.map(m=>`<option>${esc(m)}</option>`).join('')}</select></label>
+ <label>Notes prises<select name="typ"><option value="">Toutes</option><option value="DS">Devoirs seulement</option><option value="Colle">Khôlles seulement</option></select></label>
+ <label>Objectif /20<input name="v" type="number" min="1" max="20" step="0.5" value="14" required inputmode="decimal"></label>
+ <label>Coef du prochain devoir<input name="nc" type="number" min="0.5" step="0.5" value="1" inputmode="decimal"></label><button class="btn">Ajouter</button></form>`}
+const targetsBlock=()=>`<section><h3>Objectifs de moyenne</h3><p class="small" style="margin:0 0 10px">Fixe une moyenne à atteindre : QG calcule la note qu’il te faut au prochain devoir.</p>${tForm()}<div class="goals">${S.targets.map(tCard).join('')||empty('Aucun objectif de moyenne.')}</div></section>`;
+
+V.objectifs=()=>`<h1>Objectifs</h1>${targetsBlock()}<h3 style="margin-top:28px">Autres objectifs</h3><form id="f-goal" class="form"><label class="wide">Objectif<input name="t" required placeholder="Nouvel objectif"></label>
  <label>Horizon<select name="hz"><option>Cette semaine</option><option>Ce mois-ci</option><option selected>Ce semestre</option><option>Concours</option></select></label><label>Échéance<input type="date" name="due"></label><button class="btn">Ajouter</button></form>
  <div class="goals">${S.goals.map(g=>`<article data-id="${esc(g.id)}"><div class="gh"><span class="hz">${esc(g.hz)}</span><button class="x" data-act="goal-del" aria-label="Supprimer l'objectif">×</button></div>
  <h3>${esc(g.t)}</h3>${g.due?`<p class="small">Pour le ${esc(fdate(g.due))}</p>`:''}<div class="prog"><div class="bar"><i style="width:${gPct(g)}%"></i></div><b>${gPct(g)}%</b></div>
@@ -429,7 +451,7 @@ function notesBlock(){let h='<section class="nauto"><h3>Récupérer automatiquem
  return h+'</section>'}
 V.notes=()=>{const by={};let tw=0,tc=0;for(const g of S.grades){const n=g.v/g.max*20,c=+g.coef||0;(by[g.mat]=by[g.mat]||{w:0,c:0,n:0});by[g.mat].w+=n*c;by[g.mat].c+=c;by[g.mat].n++;tw+=n*c;tc+=c}
  const mats=Object.keys(by).sort();const all=tc?tw/tc:null;
- return`<h1>Notes</h1><div class="avg"><h3>Moyenne générale</h3><span class="huge">${fmtN(all)}</span> <span class="small">/20 · ${S.grades.length} note${S.grades.length>1?'s':''}</span></div>
+ return`<h1>Notes</h1><div class="avg"><h3>Moyenne générale</h3><span class="huge">${fmtN(all)}</span> <span class="small">/20 · ${S.grades.length} note${S.grades.length>1?'s':''}</span></div>${targetsBlock()}
  <div class="cols"><section><h3>Par matière</h3>${mats.map(m=>{const a=by[m].c?by[m].w/by[m].c:0;return`<div class="mrow"><span>${chip(m)}</span><div class="bar"><i style="width:${Math.min(100,a*5)}%"></i></div><b>${fmtN(a)}</b></div>`}).join('')||empty('Aucune note.')}</section>
  <form id="f-grade" class="form"><label>Matière<select name="mat">${subjOpts()}</select></label><label>Note<input name="v" type="number" step="0.25" min="0" required inputmode="decimal"></label>
  <label>Sur<input name="max" type="number" value="20" min="1" step="any"></label><label>Coef<input name="coef" type="number" value="1" min="0" step="0.5"></label>
@@ -753,6 +775,7 @@ const A={
   i.addEventListener('keydown',e=>{if(e.key==='Enter')fin(true);if(e.key==='Escape')fin(false)});i.addEventListener('blur',()=>fin(true))},
  'tf':(id,b)=>{tf=b.dataset.v;render()},
  'goal-del':id=>del('goals',id),
+ 'tgt-del':id=>del('targets',id),
  'step':(id,b)=>{const g=find('goals',id),s=g&&g.steps[+b.dataset.i];if(s){s.d=b.checked;save()}},
  'step-del':(id,b)=>{const g=find('goals',id);if(g){g.steps.splice(+b.dataset.i,1);save()}},
  'rem-del':id=>del('rem',id),'rem-clear':()=>{S.rem.filter(r=>r.off).forEach(r=>tomb('rem',r));S.rem=S.rem.filter(r=>!r.off);save()},
@@ -793,6 +816,8 @@ document.addEventListener('change',e=>{const t=e.target;if(t.id==='autoApple'){S
 document.addEventListener('input',e=>{if(e.target.id==='tq'){tq=e.target.value;$('#tlist').innerHTML=tList()}if(e.target.id==='eq'){eq=e.target.value;$('#elist').innerHTML=eList()}});
 const F={
  'f-groups':d=>setGroups(d.get('kg'),d.get('cg')),
+ 'f-tgt':d=>{const v=parseFloat(String(d.get('v')).replace(',','.')),nc=parseFloat(String(d.get('nc')||'1').replace(',','.'))||1;if(!(v>0&&v<=20))return;
+  S.targets.push({id:nid(),mat:d.get('mat')||'',typ:d.get('typ')||'',v,nc,u:Date.now()});save();toast('Objectif de moyenne ajouté.')},
  'f-ntcode':d=>{notesGet('plus',{answer:String(d.get('code')||'').trim()})},
  'f-sb':d=>sbAuth(String(d.get('email')).trim(),String(d.get('pw')),d.get('go')==='up'),
  'f-pset':d=>{setDur('work',d.get('work'));setDur('brk',d.get('brk'));toast('Durées enregistrées.')},

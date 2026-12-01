@@ -521,7 +521,8 @@ function macBlock(){if(isApp){const w=mode()==='widget',ok=perms.notifications==
 /* ---------- minuteur ---------- */
 const P={run:false,phase:'work',end:0,left:S.set.work*60,mat:S.set.subjects[0]}
 if(S.timer&&S.timer.run&&S.timer.end>Date.now()){P.run=true;P.end=S.timer.end;P.phase=S.timer.phase||'work';P.mat=S.timer.mat||P.mat;P.left=Math.round((P.end-Date.now())/1000)}
-function timerShare(){S.timer={run:P.run,end:P.end,left:P.left,phase:P.phase,mat:P.mat,work:S.set.work,brk:S.set.brk,u:Date.now()}};
+function timerShare(){P.u=Date.now();S.timer={run:P.run,end:P.end,left:P.left,phase:P.phase,mat:P.mat,work:S.set.work,brk:S.set.brk,u:P.u}}
+function timerPull(){const t=S.timer;if(!t||!t.u||t.u===P.u)return;P.u=t.u;P.phase=t.phase||'work';P.mat=t.mat||P.mat;P.run=!!t.run&&t.end>Date.now();P.end=t.end||0;P.left=P.run?Math.max(0,Math.round((P.end-Date.now())/1000)):(typeof t.left==='number'?t.left:(P.phase==='work'?S.set.work:S.set.brk)*60);if(typeof drawTimer==='function')drawTimer()};
 const fmt=s=>`${pad(Math.floor(s/60))}:${pad(s%60)}`;
 function durRow(){const w=S.set.work,b=S.set.brk;return`<div class="dur"><span>Focus</span>${[25,45,60,90].map(m=>`<button data-act="p-dur" data-k="work" data-v="${m}" aria-pressed="${w===m}">${m}</button>`).join('')}<input class="p-custom" data-k="work" type="number" min="1" max="240" value="${w}" aria-label="Durée du focus en minutes">min
  <span style="margin-left:8px">Pause</span>${[5,10,15].map(m=>`<button data-act="p-dur" data-k="brk" data-v="${m}" aria-pressed="${b===m}">${m}</button>`).join('')}<input class="p-custom" data-k="brk" type="number" min="1" max="60" value="${b}" aria-label="Durée de la pause en minutes">min</div>`}
@@ -771,7 +772,7 @@ async function sbPush(now){if(!sb||!sbUser||S.owner!==sbUser.id)return;if(!now){
  try{const {error}=await sb.from('qg_state').upsert({user_id:sbUser.id,data:snap,device:DEV,updated_at:new Date().toISOString()});if(error)throw error;sbMsg=''}
  catch(e){sbMsg='Non synchronisé : '+(e.message||e)}
  sbPushing=false;setSyncLabel();if(sbAgain){sbAgain=false;sbPush(true)}}
-function sbApply(d){if(!d||(d.savedAt||0)<=(S.savedAt||0))return;S=norm(JSON.parse(JSON.stringify(d)));S.owner=sbUser.id;localStore();render();trayLater();if(typeof agentSoon==='function')agentSoon(800)}
+function sbApply(d){if(!d||(d.savedAt||0)<=(S.savedAt||0))return;S=norm(JSON.parse(JSON.stringify(d)));S.owner=sbUser.id;localStore();timerPull();render();trayLater();if(typeof agentSoon==='function')agentSoon(800)}
 function sbSub(){sbStop();sbChan=sb.channel('qg-'+sbUser.id).on('postgres_changes',{event:'*',schema:'public',table:'qg_state',filter:'user_id=eq.'+sbUser.id},p=>{const n=p.new;if(n&&n.device!==DEV)sbApply(n.data)}).subscribe()}
 async function sbRefresh(){if(!sb||!sbUser)return;try{const {data}=await sb.from('qg_state').select('data').eq('user_id',sbUser.id).maybeSingle();if(data)sbApply(data.data)}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sbRefresh()});

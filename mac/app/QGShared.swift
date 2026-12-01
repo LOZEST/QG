@@ -141,6 +141,7 @@ struct QGTimer: Codable, Hashable {
     var mat: String?
     var work: Double?
     var brk: Double?
+    var u: Double?
 }
 
 struct QGData: Codable {
@@ -436,6 +437,22 @@ enum QGAPI {
         return decoded
     }
 
+    /// Modifie les données (lecture fraîche → modif → envoi) et met le cache à jour.
+    static func mutate(_ change: (inout [String: Any]) -> Void) async throws {
+        guard let uid = QGStore.userID else { throw QGError.notLoggedIn }
+        var raw = try await fetchRaw()
+        change(&raw)
+        raw["savedAt"] = (Date().timeIntervalSince1970 * 1000).rounded()
+        let body = try JSONSerialization.data(withJSONObject: [
+            "data": raw,
+            "device": "mac-widget",
+            "updated_at": ISO8601DateFormatter().string(from: Date())
+        ])
+        _ = try await restRequest("PATCH", query: "user_id=eq.\(uid)", body: body)
+        QGStore.cachedData = try JSONSerialization.data(withJSONObject: raw)
+        QGStore.lastSync = Date()
+    }
+
     /// Coche / décoche une tâche et renvoie la modif au site
     /// (même format que le site : on met à jour `u` = horodatage de la modif).
     static func toggleTodo(id: String) async throws {
@@ -457,5 +474,127 @@ enum QGAPI {
         _ = try await restRequest("PATCH", query: "user_id=eq.\(uid)", body: body)
         QGStore.cachedData = try JSONSerialization.data(withJSONObject: raw)
         QGStore.lastSync = Date()
+    }
+}
+
+
+// MARK: - Chrono Focus piloté depuis le widget
+//  1 appui : lance / met en pause / reprend
+//  2 appuis rapides : arrêté → durée suivante (15, 30, 60, 90, 120) · en pause ou en cours → remise à zéro
+
+enum QGFocus {
+    static let durations: [Double] = [15, 30, 60, 90, 120]
+    static let doubleTapWindow: TimeInterval = 1.6
+
+    struct State: Codable, Equatable {
+        var run: Bool
+        var end: Double      // ms
+        var left: Double     // s
+        var phase: String
+        var mat: String?
+        var work: Double     // min
+        var brk: Double      // min
+    }
+
+    enum Mode { case stopped, running, paused }
+
+    static func mode(_ s: State) -> Mode {
+        if s.run && s.end / 1000 > Date().timeIntervalSince1970 { return .running }
+        let full = (s.phase == "work" ? s.work : s.brk) * 60
+        if s.run || s.left <= 0 || s.left >= full - 1 { return .stopped }
+        return .paused
+    }
+
+    // État local (instantané) pour que les doubles appuis soient fiables même si le réseau traîne.
+    private static var local: State? {
+        get { QGStore.defaults.data(forKey: "focusLocal").flatMap { try? JSONDecoder().decode(State.self, from: $0) } }
+        set { QGStore.defaults.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: "focusLocal") }
+    }
+    private static var localAt: Double {
+        get { QGStore.defaults.double(forKey: "focusLocalAt") }
+        set { QGStore.defaults.set(newValue, forKey: "focusLocalAt") }
+    }
+    private static var lastTap: Double {
+        get { QGStore.defaults.double(forKey: "focusLastTap") }
+        set { QGStore.defaults.set(newValue, forKey: "focusLastTap") }
+    }
+    private static var beforeLastTap: State? {
+        get { QGStore.defaults.data(forKey: "focusBefore").flatMap { try? JSONDecoder().decode(State.self, from: $0) } }
+        set { QGStore.defaults.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: "focusBefore") }
+    }
+
+    /// État courant : le plus récent entre l'état local et celui synchronisé.
+    static func current(_ d: QGData) -> State {
+        let work = d.timer?.work ?? 60
+        let brk = d.timer?.brk ?? 15
+        let remote = State(run: d.timer?.run ?? false, end: d.timer?.end ?? 0,
+                           left: d.timer?.left ?? work * 60, phase: d.timer?.phase ?? "work",
+                           mat: d.timer?.mat ?? d.set?.subjects?.first, work: work, brk: brk)
+        if let l = local, localAt >= (d.timer?.u ?? 0) { return l }
+        return remote
+    }
+
+    @discardableResult
+    static func tap() async throws -> State {
+        let data = QGData.cached() ?? .empty
+        let now = Date().timeIntervalSince1970
+        var s = current(data)
+        var finished: (mat: String, minutes: Double)? = nil
+
+        // Chrono arrivé au bout alors que le site était fermé : on compte les minutes et on repart à zéro.
+        if s.run && s.end / 1000 <= now {
+            if s.phase == "work" { finished = (s.mat ?? "Maths", s.work) }
+            s = State(run: false, end: 0, left: s.work * 60, phase: "work", mat: s.mat, work: s.work, brk: s.brk)
+        }
+
+        if now - lastTap < doubleTapWindow, let before = beforeLastTap {
+            // Double appui : on annule le premier appui puis on applique l'action « double ».
+            s = before
+            switch mode(before) {
+            case .stopped:
+                let i = durations.firstIndex(of: s.work).map { ($0 + 1) % durations.count }
+                    ?? durations.firstIndex(where: { $0 > s.work }) ?? 0
+                s.work = durations[i]
+                s.phase = "work"
+            case .paused, .running:
+                s.phase = "work"
+            }
+            s.run = false; s.end = 0
+            s.left = (s.phase == "work" ? s.work : s.brk) * 60
+            lastTap = 0; beforeLastTap = nil
+        } else {
+            beforeLastTap = s
+            lastTap = now
+            switch mode(s) {
+            case .running:
+                s.left = max(0, (s.end / 1000 - now).rounded())
+                s.run = false
+            case .stopped, .paused:
+                if s.left <= 0 { s.left = (s.phase == "work" ? s.work : s.brk) * 60 }
+                s.end = ((now + s.left) * 1000).rounded()
+                s.run = true
+            }
+        }
+
+        local = s
+        localAt = (now * 1000).rounded()
+        let final = s
+        let u = localAt
+        try await QGAPI.mutate { raw in
+            raw["timer"] = ["run": final.run, "end": final.end, "left": final.left, "phase": final.phase,
+                            "mat": final.mat ?? "", "work": final.work, "brk": final.brk, "u": u]
+            var set = raw["set"] as? [String: Any] ?? [:]
+            set["work"] = final.work
+            raw["set"] = set
+            if let f = finished {
+                let day = QGDate.todayString
+                var focus = raw["focus"] as? [String: Any] ?? [:]
+                var dayMap = focus[day] as? [String: Any] ?? [:]
+                dayMap[f.mat] = ((dayMap[f.mat] as? Double) ?? 0) + f.minutes
+                focus[day] = dayMap
+                raw["focus"] = focus
+            }
+        }
+        return final
     }
 }

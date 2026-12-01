@@ -5,6 +5,7 @@
 import WidgetKit
 import SwiftUI
 import AppIntents
+import AppKit
 
 // MARK: - Bundle : la liste des widgets proposés
 
@@ -392,9 +393,10 @@ struct GoalsView: View {
 
 // MARK: - 6. Anki (série de révisions)
 
-private let fire = Color(red: 1.0, green: 0.36, blue: 0.08)           // orange vif
-private let fireDeep = Color(red: 0.95, green: 0.20, blue: 0.04)      // rouge-orange
-private let fireCore = Color(red: 1.0, green: 0.82, blue: 0.25)       // cœur jaune
+private let fire = Color(red: 1.0, green: 0.33, blue: 0.08)           // #FF5314
+private let fireCore = Color(red: 1.0, green: 0.82, blue: 0.25)       // #FFD23F
+private let ash = Color(white: 0.29)                                  // flamme éteinte
+private let ashCore = Color(white: 0.42)
 
 /// Flamme ronde (même dessin que sur le site)
 private struct FlameOuter: Shape {
@@ -429,90 +431,78 @@ private struct FlameCore: Shape {
     }
 }
 
-/// La flamme se remplit de bas en haut à mesure que tu fais tes cartes du jour.
+/// Grise au départ ; la couleur s'allume depuis le cœur jaune et s'étend vers l'extérieur.
 private struct Flame: View {
-    let size: CGFloat        // hauteur
+    let height: CGFloat
     let progress: Double     // 0…1
     var body: some View {
         let p = min(max(progress, 0), 1)
-        let h = size, wd = size * 100 / 120
+        let w = height * 100 / 120
+        let unit = height / 120                       // 1 unité du dessin
+        let radius = p <= 0 ? 0 : (8 + p * 84) * unit // cercle centré sur le cœur
         ZStack {
-            // contour « vide »
-            FlameOuter().fill(fire.opacity(0.16))
-            FlameOuter().stroke(fire.opacity(0.35), lineWidth: max(1, size / 60))
-            // partie remplie
+            FlameOuter().fill(ash)
+            FlameCore().fill(ashCore)
             ZStack {
-                FlameOuter().fill(LinearGradient(colors: [fireDeep, fire, Color(red: 1, green: 0.55, blue: 0.1)],
-                                                 startPoint: .top, endPoint: .bottom))
+                FlameOuter().fill(fire)
                 FlameCore().fill(fireCore)
             }
-            .mask(alignment: .bottom) {
-                Rectangle().frame(height: h * p)
+            .mask {
+                Circle()
+                    .frame(width: radius * 2, height: radius * 2)
+                    .position(x: w / 2, y: 90 * unit)
             }
         }
-        .frame(width: wd, height: h)
-        .shadow(color: fire.opacity(p >= 1 ? 0.6 : 0.2), radius: p >= 1 ? 10 : 3)
+        .frame(width: w, height: height)
     }
 }
 
 private struct AnkiWeek: View {
     let a: QGData.AnkiStats
     let dot: CGFloat
+    let gap: CGFloat
     var body: some View {
         let cal = Calendar.current
         let idx = (cal.component(.weekday, from: .now) + 5) % 7   // lundi = 0
-        HStack(spacing: dot > 15 ? 6 : 3) {
+        HStack(spacing: gap) {
             ForEach(0..<7, id: \.self) { j in
                 let day = cal.date(byAdding: .day, value: j - idx, to: .now)!
                 let on = (a.days[QGDate.day.string(from: day)] ?? 0) > 0
-                VStack(spacing: 3) {
+                VStack(spacing: 4) {
                     Text(String(Array("LMMJVSD")[j]))
-                        .font(.system(size: max(8, dot * 0.5), weight: j == idx ? .bold : .medium))
+                        .font(.system(size: 10, weight: j == idx ? .bold : .regular))
                         .foregroundStyle(j == idx ? Color.primary : Color.secondary)
                     ZStack {
                         Circle().fill(on ? fire : Color.clear)
                         Circle().strokeBorder(on ? Color.clear : Color.secondary.opacity(0.35), lineWidth: 1)
-                        if on { Image(systemName: "checkmark").font(.system(size: dot * 0.5, weight: .heavy)).foregroundStyle(.white) }
+                        if on {
+                            Image(systemName: "checkmark").font(.system(size: dot * 0.5, weight: .heavy)).foregroundStyle(.white)
+                        }
                     }
                     .frame(width: dot, height: dot)
-                    .overlay(Circle().strokeBorder(j == idx ? Color.primary.opacity(0.6) : .clear, lineWidth: 1.5).padding(-3))
+                    .padding(2)
+                    .overlay(Circle().strokeBorder(j == idx ? Color.secondary : .clear, lineWidth: 1.5))
                 }
             }
         }
     }
 }
 
-private struct AnkiHeat: View {
-    let a: QGData.AnkiStats
-    let weeks: Int
-    let cell: CGFloat
-    let gap: CGFloat
-    private func color(_ n: Int) -> Color {
-        switch n {
-        case ..<1: return Color.secondary.opacity(0.18)
-        case ..<20: return fire.opacity(0.3)
-        case ..<50: return fire.opacity(0.55)
-        case ..<100: return fire.opacity(0.8)
-        default: return fire
-        }
-    }
-    var body: some View {
-        let cal = Calendar.current
-        let idx = (cal.component(.weekday, from: .now) + 5) % 7
-        let start = cal.date(byAdding: .day, value: -idx - 7 * (weeks - 1), to: .now)!
-        let today = QGDate.todayString
-        HStack(spacing: gap) {
-            ForEach(0..<weeks, id: \.self) { w in
-                VStack(spacing: gap) {
-                    ForEach(0..<7, id: \.self) { d in
-                        let k = QGDate.day.string(from: cal.date(byAdding: .day, value: w * 7 + d, to: start)!)
-                        RoundedRectangle(cornerRadius: max(2, cell / 4))
-                            .fill(k > today ? Color.clear : color(a.days[k] ?? 0))
-                            .frame(width: cell, height: cell)
-                    }
-                }
+/// Ouvre Anki sur le Mac (touche sur le widget)
+struct OpenAnkiIntent: AppIntent {
+    static let title: LocalizedStringResource = "Ouvrir Anki"
+    static let isDiscoverable = false
+    init() {}
+    func perform() async throws -> some IntentResult {
+        await MainActor.run {
+            let ws = NSWorkspace.shared
+            if let url = ws.urlForApplication(withBundleIdentifier: "net.ankiweb.dtop") {
+                ws.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+            } else if let url = URL(string: "anki://") {
+                ws.open(url)
             }
         }
+        return .result()
     }
 }
 
@@ -522,8 +512,8 @@ struct QGAnkiWidget: Widget {
             AnkiView(entry: entry).containerBackground(.background, for: .widget)
         }
         .configurationDisplayName("Anki")
-        .description("Ta série Anki : la flamme grossit à mesure que tu fais tes cartes du jour.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .description("Ta série Anki. La flamme s'allume à mesure que tu fais tes cartes. Touche pour ouvrir Anki.")
+        .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
 
@@ -534,98 +524,106 @@ struct AnkiView: View {
     var body: some View {
         if !entry.loggedIn { NotLoggedIn() } else {
             let a = entry.data.ankiStats
-            if !a.has {
-                VStack(alignment: .leading, spacing: 8) {
-                    Header(title: "Anki")
-                    Empty(text: "Ouvre la page Anki du site pour lancer le comptage.")
+            Button(intent: OpenAnkiIntent()) {
+                Group {
+                    if !a.has {
+                        VStack(spacing: 8) {
+                            label
+                            Flame(height: 48, progress: 0)
+                            Text("Ouvre la page Anki du site pour lancer le comptage.")
+                                .font(.system(size: 11)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        }
+                    } else if family == .systemSmall {
+                        small(a)
+                    } else {
+                        medium(a)
+                    }
                 }
-            } else {
-                switch family {
-                case .systemSmall: small(a)
-                case .systemMedium: medium(a)
-                default: large(a)
-                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
         }
     }
 
-    private var title: some View {
-        Text("ANKI STREAK").font(.system(size: 10, weight: .bold)).tracking(2).foregroundStyle(.secondary)
+    private var label: some View {
+        Text("SÉRIE ANKI").font(.system(size: 10, weight: .semibold)).tracking(1.2).foregroundStyle(.secondary)
     }
 
     private func count(_ a: QGData.AnkiStats, _ size: CGFloat) -> some View {
-        HStack(alignment: .lastTextBaseline, spacing: 5) {
-            Text("\(a.streak)").font(.system(size: size, weight: .heavy, design: .rounded).monospacedDigit())
-            Text(a.streak > 1 ? "jours" : "jour").font(.system(size: size * 0.42, weight: .bold, design: .rounded))
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text("\(a.streak)").font(.system(size: size, weight: .bold, design: .rounded).monospacedDigit())
+            Text(a.streak > 1 ? "jours" : "jour").font(.system(size: 13, weight: .semibold))
         }
         .foregroundStyle(fire)
     }
 
-    private func todayLine(_ a: QGData.AnkiStats) -> String {
+    private func todayLine(_ a: QGData.AnkiStats) -> (String, Bool) {
         if let due = a.due {
-            if due == 0 && a.today > 0 { return "Tout est fait 🎉" }
-            return "\(a.today) / \(a.today + due) cartes"
+            if due == 0 && a.today > 0 { return ("Tout est fait", true) }
+            if a.today == 0 { return ("\(due) cartes à faire", true) }
+            return ("\(a.today) / \(a.today + due) cartes", false)
         }
-        if a.today > 0 { return "\(a.today) révision\(a.today > 1 ? "s" : "") aujourd'hui" }
-        return a.streak > 0 ? "Révise pour garder ta série" : "Pas encore révisé"
-    }
-
-    private func record(_ a: QGData.AnkiStats, _ size: CGFloat) -> some View {
-        Text("🏆 Record : \(a.record) j").font(.system(size: size, weight: .medium)).foregroundStyle(.secondary)
+        if a.today > 0 { return ("\(a.today) carte\(a.today > 1 ? "s" : "") aujourd'hui", false) }
+        return (a.streak > 0 ? "Révise pour garder ta série" : "Pas encore révisé", true)
     }
 
     private func small(_ a: QGData.AnkiStats) -> some View {
-        VStack(spacing: 3) {
-            title
-            Flame(size: 46, progress: a.progress)
-            count(a, 30)
-            Text(todayLine(a)).font(.system(size: 10, weight: .semibold)).foregroundStyle(fire).lineLimit(1)
-            Spacer(minLength: 2)
-            AnkiWeek(a: a, dot: 12)
+        let line = todayLine(a)
+        return VStack(spacing: 0) {
+            label
+            Spacer(minLength: 4)
+            Flame(height: 50, progress: a.progress)
+            Spacer(minLength: 4)
+            count(a, 28)
+            Text(line.0).font(.system(size: 11)).foregroundStyle(line.1 ? fire.opacity(0.85) : Color.secondary)
+                .lineLimit(1).padding(.top, 2)
+            Spacer(minLength: 6)
+            AnkiWeek(a: a, dot: 13, gap: 5)
         }
-        .frame(maxWidth: .infinity)
     }
 
     private func medium(_ a: QGData.AnkiStats) -> some View {
-        HStack(spacing: 14) {
-            VStack(spacing: 3) {
-                title
-                Flame(size: 60, progress: a.progress)
+        let line = todayLine(a)
+        return HStack(spacing: 0) {
+            VStack(spacing: 6) {
+                Flame(height: 64, progress: a.progress)
                 count(a, 30)
-                Text("Jours consécutifs").font(.system(size: 10)).foregroundStyle(.secondary)
             }
-            .frame(width: 130)
-            VStack(alignment: .leading, spacing: 8) {
-                Text(todayLine(a)).font(.system(size: 12, weight: .semibold)).foregroundStyle(fire)
-                AnkiWeek(a: a, dot: 15)
-                Spacer(minLength: 0)
-                record(a, 11)
+            .frame(width: 120)
+            Rectangle().fill(Color.secondary.opacity(0.25)).frame(width: 0.5).padding(.vertical, 6).padding(.horizontal, 18)
+            VStack(alignment: .leading, spacing: 10) {
+                label
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("Aujourd'hui").font(.system(size: 12)).foregroundStyle(.secondary)
+                        Spacer()
+                        Text(a.due != nil ? "\(a.today) / \(a.today + (a.due ?? 0))" : line.0)
+                            .font(.system(size: 12, weight: .medium).monospacedDigit())
+                    }
+                    ProgressView(value: a.progress).tint(fire)
+                }
+                AnkiWeek(a: a, dot: 14, gap: 7)
+                Text("🏆 Record : \(a.record) j").font(.system(size: 11)).foregroundStyle(.secondary)
             }
         }
-    }
-
-    private func large(_ a: QGData.AnkiStats) -> some View {
-        VStack(spacing: 6) {
-            title
-            Flame(size: 96, progress: a.progress)
-            count(a, 52)
-            Text("Jours consécutifs").font(.system(size: 13)).foregroundStyle(.secondary)
-            Text(todayLine(a)).font(.system(size: 14, weight: .semibold)).foregroundStyle(fire)
-            if a.due != nil {
-                ProgressView(value: a.progress).tint(fire).padding(.horizontal, 30)
-            }
-            Divider().padding(.vertical, 2)
-            AnkiWeek(a: a, dot: 22)
-            Spacer(minLength: 4)
-            AnkiHeat(a: a, weeks: 16, cell: 11, gap: 3)
-            Spacer(minLength: 4)
-            record(a, 12)
-        }
-        .frame(maxWidth: .infinity)
     }
 }
 
-// MARK: - 7. Chrono Focus
+// MARK: - 7. Chrono Focus (piloté depuis le widget)
+
+private let focusBlue = Color(red: 0.30, green: 0.55, blue: 1.0)
+private let focusPause = Color(red: 1.0, green: 0.70, blue: 0.25)
+
+struct FocusTapIntent: AppIntent {
+    static let title: LocalizedStringResource = "Chrono Focus"
+    static let isDiscoverable = false
+    init() {}
+    func perform() async throws -> some IntentResult {
+        try await QGFocus.tap()
+        return .result()
+    }
+}
 
 struct QGFocusWidget: Widget {
     var body: some WidgetConfiguration {
@@ -633,7 +631,7 @@ struct QGFocusWidget: Widget {
             FocusView(entry: entry).containerBackground(.background, for: .widget)
         }
         .configurationDisplayName("Focus")
-        .description("Le chrono Focus en direct, et ton temps de travail du jour.")
+        .description("1 appui : lancer / pause. 2 appuis : changer la durée (arrêté) ou remettre à zéro (en pause).")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
@@ -644,59 +642,86 @@ struct FocusView: View {
 
     var body: some View {
         if !entry.loggedIn { NotLoggedIn() } else {
-            let d = entry.data
-            let t = d.timer
-            let isWork = (t?.phase ?? "work") == "work"
-            let color = isWork ? accent : Color.green
-            let total = ((isWork ? t?.work : t?.brk) ?? 60) * 60
-            VStack(alignment: .leading, spacing: 6) {
-                Header(title: isWork ? "Focus" : "Pause", trailing: t?.mat)
-                Spacer(minLength: 0)
-                HStack(alignment: .center, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        if let end = d.focusEnd {
-                            Text(timerInterval: Date.now...end, countsDown: true)
-                                .font(.system(size: family == .systemSmall ? 38 : 44, weight: .semibold, design: .rounded).monospacedDigit())
-                                .foregroundStyle(color)
-                            ProgressView(timerInterval: end.addingTimeInterval(-total)...end, countsDown: false) {
-                                EmptyView()
-                            } currentValueLabel: {
-                                EmptyView()
+            let s = QGFocus.current(entry.data)
+            let mode = QGFocus.mode(s)
+            let full = (s.phase == "work" ? s.work : s.brk) * 60
+            let color: Color = mode == .running ? (s.phase == "work" ? focusBlue : .green) : (mode == .paused ? focusPause : .secondary)
+            let end = Date(timeIntervalSince1970: s.end / 1000)
+            Button(intent: FocusTapIntent()) {
+                HStack(spacing: 0) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(title(s, mode)).font(.system(size: 10, weight: .semibold)).tracking(1.2).foregroundStyle(.secondary).lineLimit(1)
+                        Spacer(minLength: 6)
+                        Group {
+                            if mode == .running {
+                                Text(timerInterval: Date.now...end, countsDown: true)
+                            } else {
+                                let left = Int(mode == .stopped ? full : s.left)
+                                Text(String(format: "%02d:%02d", left / 60, left % 60))
                             }
-                            .tint(color)
-                        } else {
-                            let left = Int(t?.left ?? total)
-                            Text(String(format: "%02d:%02d", left / 60, left % 60))
-                                .font(.system(size: family == .systemSmall ? 38 : 44, weight: .semibold, design: .rounded).monospacedDigit())
-                                .foregroundStyle(Color.secondary)
-                            ProgressView(value: max(0, 1 - Double(left) / max(total, 1))).tint(Color.secondary)
                         }
-                        if family == .systemSmall {
-                            Text("Aujourd'hui : \(d.focusToday) min").font(.system(size: 10)).foregroundStyle(.secondary)
+                        .font(.system(size: 40, weight: .semibold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(color)
+                        .minimumScaleFactor(0.7)
+                        .lineLimit(1)
+                        Group {
+                            if mode == .running {
+                                ProgressView(timerInterval: end.addingTimeInterval(-full)...end, countsDown: false) {
+                                    EmptyView()
+                                } currentValueLabel: {
+                                    EmptyView()
+                                }
+                            } else {
+                                ProgressView(value: mode == .stopped ? 0 : max(0, 1 - s.left / max(full, 1)))
+                            }
                         }
+                        .tint(color)
+                        .padding(.top, 10)
+                        Spacer(minLength: 6)
+                        HStack(spacing: 5) {
+                            Image(systemName: mode == .running ? "pause.fill" : "play.fill").font(.system(size: 10))
+                            Text(hint(mode)).font(.system(size: 11)).lineLimit(1).minimumScaleFactor(0.8)
+                        }
+                        .foregroundStyle(.secondary)
                     }
                     if family != .systemSmall {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(d.focusEnd != nil ? (isWork ? "En cours" : "Pause en cours")
-                                 : (t?.left != nil && t?.left != total ? "En pause" : "Prêt à démarrer"))
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(d.focusEnd != nil ? color : Color.secondary)
-                            stat("Aujourd'hui", d.focusToday)
-                            stat("7 jours", d.focusWeek)
+                        Rectangle().fill(Color.secondary.opacity(0.25)).frame(width: 0.5).padding(.vertical, 6).padding(.horizontal, 18)
+                        VStack(alignment: .leading, spacing: 12) {
+                            stat("Aujourd'hui", entry.data.focusToday)
+                            stat("7 jours", entry.data.focusWeek)
+                            Text("2 appuis : \(mode == .stopped ? "changer la durée" : "remettre à zéro")")
+                                .font(.system(size: 10)).foregroundStyle(.secondary)
                         }
                         .frame(width: 120, alignment: .leading)
                     }
                 }
-                .frame(maxWidth: .infinity)
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func title(_ s: QGFocus.State, _ m: QGFocus.Mode) -> String {
+        switch m {
+        case .running: return s.phase == "work" ? "FOCUS · \((s.mat ?? "").uppercased())" : "PAUSE"
+        case .paused: return "EN PAUSE"
+        case .stopped: return "FOCUS · \(Int(s.work)) MIN"
+        }
+    }
+
+    private func hint(_ m: QGFocus.Mode) -> String {
+        switch m {
+        case .running: return "Appuie pour pause"
+        case .paused: return "Reprendre · 2× zéro"
+        case .stopped: return "Lancer · 2× durée"
         }
     }
 
     private func stat(_ label: String, _ minutes: Int) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(minutes >= 60 ? "\(minutes / 60) h \(String(format: "%02d", minutes % 60))" : "\(minutes) min")
-                .font(.system(size: 15, weight: .semibold).monospacedDigit())
+                .font(.system(size: 17, weight: .semibold).monospacedDigit())
             Text(label).font(.system(size: 10)).foregroundStyle(.secondary)
         }
     }

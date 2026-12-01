@@ -162,14 +162,28 @@ def b64d(s):
         return str(s)
 
 
+def ed_disciplines(j):
+    """codeMatiere → vraie matière (« MATHEMATIQUES »), sans les sous-matières « Ecrit » / « Oral »."""
+    m = {}
+    for p in (j.get('data') or {}).get('periodes') or []:
+        for d in (p.get('ensembleMatieres') or {}).get('disciplines') or []:
+            if d.get('codeMatiere') and not d.get('sousMatiere') and not d.get('codeSousMatiere') and d.get('discipline'):
+                m.setdefault(d['codeMatiere'], d['discipline'])
+    return m
+
+
 def ed_grades(j):
-    out = []
+    out, disc = [], ed_disciplines(j)
     for n in (j.get('data') or {}).get('notes') or []:
         v, mx = num(n.get('valeur')), num(n.get('noteSur')) or 20
         if v is None or v > mx:
             continue  # Abs, Disp, NE…
         key = n.get('id') or hashlib.sha1(json.dumps([n.get('codeMatiere'), n.get('date'), n.get('devoir'), n.get('valeur')]).encode()).hexdigest()[:12]
-        out.append({'k': f'ed:{key}', 'src': 'École Directe', 'mat': n.get('libelleMatiere') or n.get('codeMatiere') or '', 'label': n.get('devoir') or '',
+        code, lib, sub = n.get('codeMatiere') or '', n.get('libelleMatiere') or '', n.get('codeSousMatiere') or ''
+        mat = disc.get(code) or (code if sub or re.fullmatch(r'(?i)[ée]crit|oral', lib) else lib) or lib
+        part = {'ecrit': 'écrit'}.get(lib.lower(), lib.lower()) if sub and lib else ''  # « écrit » / « oral » : une précision, pas une matière
+        label = ' · '.join(x for x in (n.get('devoir') or '', part) if x)
+        out.append({'k': f'ed:{key}', 'src': 'École Directe', 'mat': mat, 'code': code, 'part': part, 'label': label,
                     'type': n.get('typeDevoir') or '', 'v': v, 'max': mx, 'coef': num(n.get('coef')) or 1, 'date': (n.get('date') or '')[:10],
                     'ns': bool(n.get('nonSignificatif')), 'period': n.get('codePeriode') or ''})
     return out
@@ -241,7 +255,13 @@ def run_ed(body, store):
     if j.get('code') != 200:
         raise Stop({'err': ED_ERR.get(j.get('code'), f'Notes indisponibles (code {j.get("code")}).')})
     st['token'] = tok
-    return {'ok': True, 'src': 'ed', 'grades': ed_grades(j), 'at': int(time.time() * 1000)}
+    res = {'ok': True, 'src': 'ed', 'grades': ed_grades(j), 'at': int(time.time() * 1000)}
+    if body.get('debug'):
+        notes = (j.get('data') or {}).get('notes') or []
+        res['debug'] = {'note_keys': sorted({k for n in notes for k in n}),
+                        'mats': sorted({(n.get('codeMatiere'), n.get('libelleMatiere'), n.get('codeSousMatiere'), n.get('libelleSousMatiere')) for n in notes}, key=str),
+                        'disc': [[(d.get('codeMatiere'), d.get('discipline'), d.get('codeSousMatiere'), d.get('sousMatiere')) for d in ((p.get('ensembleMatieres') or {}).get('disciplines') or [])] for p in ((j.get('data') or {}).get('periodes') or [])[:1]]}
+    return res
 
 
 # ---------- +PLUS (prepas-plus.fr) ----------

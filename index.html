@@ -368,7 +368,7 @@ V.erreurs=()=>{const d=errDue(),tc={};for(const e of S.errs)tc[e.type]=(tc[e.typ
  <ul class="list" id="elist">${eList()}</ul></section>`};
 
 let edPrev=[],edTxt='';
-const SUBJ=[[/math/i,'Maths'],[/(physi|\bphy)/i,'Physique'],[/chimi/i,'Chimie'],[/(ing[ée]ni|industri|\bS\.?I\.?\b|\bs2i\b|mod[ée]lisation)/i,'SI'],[/(informati|\bipt\b|\binfo\b|num[ée]rique)/i,'Info'],[/(fran[cç]ais|lettres|culture g|philo|\bfr\b)/i,'Français'],[/(anglais|\bang|\blv ?1\b|langue)/i,'Anglais']];
+const SUBJ=[[/math/i,'Maths'],[/(physi|\bphy|\bph-?ch)/i,'Physique'],[/chimi/i,'Chimie'],[/(ing[ée]ni|industri|\bS\.?I\.?\b|\bs2i\b|\bsc-?ig\b|mod[ée]lisation)/i,'SI'],[/(informati|\bipt\b|\binfo\b|iftiq|num[ée]rique)/i,'Info'],[/(fran[cç]ais|lettres|culture g|philo|\bfr\b)/i,'Français'],[/(anglais|\bang|\bagl|\blv ?1\b|langue)/i,'Anglais']];
 function parseED(txt){const out=[];let cur='';
  for(let line of String(txt).split(/\r?\n/)){line=line.trim().replace(/\b(lv|s|t|p)\s?\d\b/gi,' ');if(!line)continue;const m=SUBJ.find(([r])=>r.test(line));
   if(m){cur=S.set.subjects.find(s=>s.toLowerCase()===m[1].toLowerCase())||m[1];line=line.replace(/^\D*/,'')}
@@ -382,7 +382,7 @@ function parseED(txt){const out=[];let cur='';
 /* ---------- notes automatiques : École Directe et +PLUS, par QG Sync (identifiants dans le trousseau du Mac) ---------- */
 let nt={busy:'',msg:'',need:null,prev:[],pages:[],src:''},ntTried=0;
 const mapMat=raw=>{const m=SUBJ.find(([r])=>r.test(raw||''));if(m)return S.set.subjects.find(s=>s.toLowerCase()===m[1].toLowerCase())||m[1];const t=String(raw||'').trim().toLowerCase();return t?t[0].toUpperCase()+t.slice(1):'Autre'};
-const mapType=t=>/surveill|\bds\b/i.test(t)?'DS':/colle|kh[oô]lle|oral/i.test(t)?'Colle':/maison|\bdm\b/i.test(t)?'DM':/concours|blanc/i.test(t)?'Concours blanc':/interro|contr[ôo]le|test/i.test(t)?'Interro':'Autre';
+const mapType=t=>/surveill|\bds\b/i.test(t)?'DS':/travaux pratiques|\btp\b/i.test(t)?'TP':/colle|kh[oô]lle|oral/i.test(t)?'Colle':/maison|\bdm\b/i.test(t)?'DM':/concours|blanc/i.test(t)?'Concours blanc':/interro|contr[ôo]le|test/i.test(t)?'Interro':'Autre';
 const hasK=k=>S.grades.some(g=>g.k===k)||(S.set.ntSkip||[]).includes(k);
 const skipK=L=>{if(L.length)S.set.ntSkip=(S.set.ntSkip||[]).concat(L.map(g=>g.k)).slice(-500)};
 function parsePlus(pages){const out=[],seen=new Set();
@@ -401,7 +401,10 @@ async function notesGet(src,extra,quiet){if(nt.busy)return;nt.busy=src;nt.msg=''
  nt.busy='';nt.src=src;nt.need=null;
  if(j.need==='qcm'||j.need==='code'){nt.need=j;if(quiet)toast(SRC[src]+' pose une question de sécurité : va dans Notes et clique sur « '+SRC[src]+' » pour y répondre.')}
  else if(j.err){nt.msg=j.err;if(quiet&&j.need!=='creds')toast(j.err)}
- else if(j.ok&&src==='ed'){const L=(j.grades||[]).filter(g=>!hasK(g.k)).map(g=>({...g,mat:mapMat(g.mat),type:mapType(g.type),on:!g.ns}));S.set.notesAt=Date.now();
+ else if(j.ok&&src==='ed'){const fix=new Map((j.grades||[]).map(g=>[g.k,g]));let nFix=0;
+  for(const g of S.grades){const r=g.k&&fix.get(g.k);if(r&&/^([ée]crit|oral)$/i.test(g.mat||'')){g.mat=mapMat(r.mat);g.label=r.label||g.label;nFix++}}
+  if(nFix)toast(nFix+(nFix>1?' notes d’École Directe remises':' note d’École Directe remise')+' dans la bonne matière.');
+  const L=(j.grades||[]).filter(g=>!hasK(g.k)).map(g=>({...g,mat:mapMat(g.mat),type:mapType(g.type),on:!g.ns}));S.set.notesAt=Date.now();
   if(quiet){const add=L.filter(g=>g.on);addGrades(add);skipK(L.filter(g=>!g.on));if(add.length)toast(add.length+(add.length>1?' nouvelles notes':' nouvelle note')+' d’École Directe.')}
   else{nt.prev=L;nt.pages=[];nt.msg=L.length?'':'Aucune nouvelle note sur École Directe.'}save()}
  else if(j.ok&&src==='plus'){const old=g=>g.k&&/^plus:.*\|/.test(g.k),nOld=S.grades.filter(old).length;if(nOld){S.grades=S.grades.filter(g=>!old(g));save();toast(nOld+' note'+(nOld>1?'s':'')+' +PLUS mal lue'+(nOld>1?'s':'')+' supprimée'+(nOld>1?'s':'')+'.')}S.set.ntSkip=(S.set.ntSkip||[]).filter(k=>!/^plus:.*\|/.test(k));nt.pages=j.pages||[];nt.prev=(j.grades&&j.grades.length?j.grades.map(g=>({...g,mat:mapMat(g.mat),type:'Colle',date:g.date||dkey(),on:true})):parsePlus(nt.pages)).filter(g=>!hasK(g.k));

@@ -127,10 +127,26 @@ struct QGSettings: Codable, Hashable {
 struct QGAnki: Codable, Hashable {
     /// Nombre de cartes révisées par jour ("yyyy-MM-dd" → nombre)
     var d: [String: Double]?
+    /// Cartes encore à réviser (relevé par QG Sync) et le jour du relevé
+    var due: Double?
+    var dueDay: String?
+}
+
+/// Chrono Focus en cours (écrit par le site quand tu démarres / mets en pause)
+struct QGTimer: Codable, Hashable {
+    var run: Bool?
+    var end: Double?      // horodatage de fin (ms)
+    var left: Double?     // secondes restantes si en pause
+    var phase: String?    // "work" ou "brk"
+    var mat: String?
+    var work: Double?
+    var brk: Double?
 }
 
 struct QGData: Codable {
     var anki: QGAnki?
+    var timer: QGTimer?
+    var focus: [String: [String: Double]]?
     var todos: [QGTodo]?
     var events: [QGEvent]?
     var grades: [QGGrade]?
@@ -138,11 +154,31 @@ struct QGData: Codable {
     var goals: [QGGoal]?
     var set: QGSettings?
 
+    enum CodingKeys: String, CodingKey {
+        case anki, timer, focus, todos, events, grades, targets, goals, set
+    }
+
     static let empty = QGData()
 
     static func cached() -> QGData? {
         guard let d = QGStore.cachedData else { return nil }
         return try? JSONDecoder().decode(QGData.self, from: d)
+    }
+}
+
+// Décodage tolérant : une partie mal formée n'empêche pas d'afficher le reste.
+extension QGData {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        anki = try? c.decodeIfPresent(QGAnki.self, forKey: .anki)
+        timer = try? c.decodeIfPresent(QGTimer.self, forKey: .timer)
+        focus = try? c.decodeIfPresent([String: [String: Double]].self, forKey: .focus)
+        todos = try? c.decodeIfPresent([QGTodo].self, forKey: .todos)
+        events = try? c.decodeIfPresent([QGEvent].self, forKey: .events)
+        grades = try? c.decodeIfPresent([QGGrade].self, forKey: .grades)
+        targets = try? c.decodeIfPresent([QGTarget].self, forKey: .targets)
+        goals = try? c.decodeIfPresent([QGGoal].self, forKey: .goals)
+        set = try? c.decodeIfPresent(QGSettings.self, forKey: .set)
     }
 }
 
@@ -232,6 +268,13 @@ extension QGData {
         let today: Int
         let last30: Int
         let days: [String: Int]
+        /// Cartes restantes aujourd'hui (nil si inconnu)
+        let due: Int?
+        /// 0 → rien fait, 1 → toutes les cartes du jour faites
+        var progress: Double {
+            if let due { return today + due == 0 ? 1 : Double(today) / Double(today + due) }
+            return today > 0 ? 1 : 0
+        }
     }
 
     var ankiStats: AnkiStats {
@@ -255,7 +298,27 @@ extension QGData {
             record = max(record, run); prev = d
         }
         let n30 = (0..<30).reduce(0) { $0 + (days[key(-$1)] ?? 0) }
-        return AnkiStats(has: anki != nil, streak: streak, record: max(record, streak), today: todayN, last30: n30, days: days)
+        let due = (anki?.dueDay == QGDate.todayString) ? anki?.due.map { Int($0) } : nil
+        return AnkiStats(has: anki != nil, streak: streak, record: max(record, streak), today: todayN, last30: n30, days: days, due: due)
+    }
+
+    // MARK: Focus
+    /// Minutes de focus un jour donné (toutes matières)
+    func focusMinutes(_ day: String) -> Int {
+        Int((focus?[day] ?? [:]).values.reduce(0, +))
+    }
+    var focusToday: Int { focusMinutes(QGDate.todayString) }
+    var focusWeek: Int {
+        let cal = Calendar.current
+        return (0..<7).reduce(0) { acc, i in
+            acc + focusMinutes(QGDate.day.string(from: cal.date(byAdding: .day, value: -i, to: .now)!))
+        }
+    }
+    /// Date de fin si un chrono tourne encore
+    var focusEnd: Date? {
+        guard let t = timer, t.run == true, let e = t.end else { return nil }
+        let d = Date(timeIntervalSince1970: e / 1000)
+        return d > .now ? d : nil
     }
 
     struct SubjectAvg: Identifiable, Hashable {

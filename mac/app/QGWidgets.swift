@@ -429,21 +429,29 @@ private struct FlameCore: Shape {
     }
 }
 
-/// La flamme grossit avec la part des cartes du jour déjà faites (60 % → 100 %).
+/// La flamme se remplit de bas en haut à mesure que tu fais tes cartes du jour.
 private struct Flame: View {
-    let size: CGFloat        // hauteur maximale
+    let size: CGFloat        // hauteur
     let progress: Double     // 0…1
     var body: some View {
-        let k = 0.6 + 0.4 * min(max(progress, 0), 1)
-        let h = size * k, wd = h * 100 / 120
+        let p = min(max(progress, 0), 1)
+        let h = size, wd = size * 100 / 120
         ZStack {
-            FlameOuter().fill(LinearGradient(colors: [fireDeep, fire, Color(red: 1, green: 0.55, blue: 0.1)],
-                                             startPoint: .top, endPoint: .bottom))
-            FlameCore().fill(fireCore)
+            // contour « vide »
+            FlameOuter().fill(fire.opacity(0.16))
+            FlameOuter().stroke(fire.opacity(0.35), lineWidth: max(1, size / 60))
+            // partie remplie
+            ZStack {
+                FlameOuter().fill(LinearGradient(colors: [fireDeep, fire, Color(red: 1, green: 0.55, blue: 0.1)],
+                                                 startPoint: .top, endPoint: .bottom))
+                FlameCore().fill(fireCore)
+            }
+            .mask(alignment: .bottom) {
+                Rectangle().frame(height: h * p)
+            }
         }
         .frame(width: wd, height: h)
-        .shadow(color: fire.opacity(0.35 + 0.35 * progress), radius: 4 + 8 * progress)
-        .frame(width: size * 100 / 120, height: size, alignment: .bottom)
+        .shadow(color: fire.opacity(p >= 1 ? 0.6 : 0.2), radius: p >= 1 ? 10 : 3)
     }
 }
 

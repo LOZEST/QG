@@ -149,7 +149,7 @@ body.widget #widget{display:block}
 .wg .row{padding:7px 0}
 @media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{display:flow-root;border:0;padding:2px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mute)}.stack td:empty{display:none}.mrow{grid-template-columns:6em minmax(0,1fr) 3em}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-.anki-top{display:flex;align-items:center;gap:16px;margin:8px 0 4px}.anki-top svg{width:52px;height:62px;flex:none}
+.anki-top{display:flex;align-items:center;gap:16px;margin:8px 0 4px}.anki-top svg{width:calc(78px*var(--fl,1));height:calc(94px*var(--fl,1));flex:none;transition:width .4s,height .4s;filter:drop-shadow(0 0 calc(10px*var(--fl,1)) color-mix(in srgb,var(--ak) 45%,transparent))}
 .ak-u{font-size:20px;color:var(--ak)}.anki .huge{color:var(--ak)}.ak-today{color:var(--ak);margin:6px 0 18px}
 .ak-week{display:flex;gap:10px;margin:0 0 10px}.ak-week div{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:13px;color:var(--mute)}
 .ak-week div.now span{color:var(--ink);font-weight:600}.ak-week i{width:26px;height:26px;border-radius:50%;border:1.5px solid var(--line);display:grid;place-items:center;font-style:normal;font-size:14px;color:#fff}
@@ -312,18 +312,19 @@ function ankiStats(){const d=ankiD(),k=dkey();let st=0;for(let i=d[k]?0:1;i<2000
 async function ankiGet(quiet){if(ankiBusy||!(agentOK&&agentV>=4))return;ankiBusy=true;if(!quiet)render();let j;
  try{j=await(await fetch(AGENT+'/notes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({src:'anki'})})).json()}catch(e){j={err:'QG Sync ne répond pas.'}}
  ankiBusy=false;ankiMsg=j.ok?'':(j.err||'Erreur.');
- if(j.ok){const nd={...ankiD(),...j.days};const ch=JSON.stringify(nd)!==JSON.stringify(ankiD());S.anki={d:nd,at:j.at};if(ch||!quiet)save();else localStore()}
+ if(j.ok){const nd={...ankiD(),...j.days};const due=typeof j.due==='number'?j.due:(S.anki&&S.anki.due);const ch=JSON.stringify(nd)!==JSON.stringify(ankiD())||due!==(S.anki&&S.anki.due);S.anki={d:nd,at:j.at,due,dueDay:dkey()};if(ch||!quiet)save();else localStore()}
  if(!quiet||route()==='anki')render()}
 async function ankiOpen(){if(agentOK===null)await agentPing();if(agentOK){try{const j=await(await fetch(AGENT+'/notes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({src:'anki',open:true})})).json();if(j.err)toast(j.err)}catch(e){toast('QG Sync ne répond pas.')}setTimeout(()=>ankiGet(true),20000)}
  else location.href='anki://'}
 function ankiAuto(){if(agentOK&&agentV>=4&&document.visibilityState==='visible')ankiGet(true)}
 function ankiHash(){if(location.hash!=='#anki-open')return false;history.replaceState(null,'',location.pathname+location.search+'#anki');render(true);ankiOpen();return true}
-const FLAME='<svg viewBox="0 0 44 52" aria-hidden="true"><path d="M22 2c2 9 12 14 12 27a12 12 0 0 1-24 0c0-6 3-10 6-13 0 5 2 8 5 9-2-8 0-16 1-23z" fill="var(--ak)"/><path d="M22 28c3 4 6 6 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z" fill="light-dark(#ffb300,#ffc21a)"/></svg>';
+const FLAME='<svg viewBox="0 0 100 120" aria-hidden="true"><path d="M50 4C58 22 76 31 84 50C92 69 89 94 73 107C65 113 58 116 50 116C29 116 13 101 13 80C13 64 21 53 30 45C30 56 34 63 41 66C38 47 42 25 50 4Z" fill="var(--ak)"/><path d="M50 60C57 70 67 79 67 92C67 102 59 109 50 109C41 109 33 102 33 92C33 79 43 70 50 60Z" fill="light-dark(#ffb300,#ffd23f)"/></svg>';
+const akProg=()=>{const a=S.anki||{},t=ankiD()[dkey()]||0;if(typeof a.due==='number'&&a.dueDay===dkey())return t+a.due?t/(t+a.due):1;return t?1:0};
 V.anki=()=>{const a=ankiStats(),k=dkey(),idx=todayIdx(),d=ankiD(),on=agentOK&&agentV>=4;
  const lvl=n=>n<=0?'':n<20?'l1':n<50?'l2':n<100?'l3':'l4',start=dAdd(k,-idx-7*19);
  const heat=[...Array(140)].map((_,i)=>{const x=dAdd(start,i);return`<i class="${x>k?'fut':lvl(d[x]||0)}" title="${esc(fdate(x))} : ${d[x]||0} carte${(d[x]||0)>1?'s':''}"></i>`}).join('');
- return`<h1>Anki</h1><div class="anki"><div class="anki-top">${FLAME}<div><span class="huge">${a.st}</span> <span class="ak-u">jour${a.st>1?'s':''}</span><p class="small" style="margin:0">jours consécutifs${a.st&&!a.today?' · révise aujourd’hui pour garder ta série':''}</p></div></div>
- <p class="ak-today">${a.today?`${a.today} carte${a.today>1?'s':''} révisée${a.today>1?'s':''} aujourd’hui`:'Pas encore révisé aujourd’hui'}</p>
+ const pr=akProg();return`<h1>Anki</h1><div class="anki"><div class="anki-top" style="--fl:${(0.6+0.4*pr).toFixed(2)}">${FLAME}<div><span class="huge">${a.st}</span> <span class="ak-u">jour${a.st>1?'s':''}</span><p class="small" style="margin:0">jours consécutifs${a.st&&!a.today?' · révise aujourd’hui pour garder ta série':''}</p></div></div>
+ <p class="ak-today">${a.today?`${a.today} carte${a.today>1?'s':''} révisée${a.today>1?'s':''} aujourd’hui`:'Pas encore révisé aujourd’hui'}${S.anki&&typeof S.anki.due==='number'&&S.anki.dueDay===k?(S.anki.due?` · encore ${S.anki.due} à faire`:' · tout est fait 🎉'):''}</p>
  <div class="ak-week">${'LMMJVSD'.split('').map((l,j)=>{const x=dAdd(k,j-idx);return`<div class="${x===k?'now':''}"><span>${l}</span><i class="${d[x]?'on':''}${x>k?' fut':''}">${d[x]?'✓':''}</i></div>`}).join('')}</div>
  <p class="small">Record : ${a.rec} j · ${a.n30} cartes sur 30 jours</p>
  <div class="row2"><button class="btn" data-act="anki-open">Ouvrir Anki</button>${on?`<button class="btn ghost" data-act="anki-get"${ankiBusy?' disabled':''}>${ankiBusy?'Lecture…':'Actualiser'}</button>`:''}</div>
@@ -518,7 +519,9 @@ function macBlock(){if(isApp){const w=mode()==='widget',ok=perms.notifications==
  <p class="small">${installState==='installed'?'Déjà installée.':installState==='available'?'':'Ouvre la page dans l’app Claude pour ordinateur, puis « Installer comme app ».'}</p>`}
 
 /* ---------- minuteur ---------- */
-const P={run:false,phase:'work',end:0,left:S.set.work*60,mat:S.set.subjects[0]};
+const P={run:false,phase:'work',end:0,left:S.set.work*60,mat:S.set.subjects[0]}
+if(S.timer&&S.timer.run&&S.timer.end>Date.now()){P.run=true;P.end=S.timer.end;P.phase=S.timer.phase||'work';P.mat=S.timer.mat||P.mat;P.left=Math.round((P.end-Date.now())/1000)}
+function timerShare(){S.timer={run:P.run,end:P.end,left:P.left,phase:P.phase,mat:P.mat,work:S.set.work,brk:S.set.brk,u:Date.now()}};
 const fmt=s=>`${pad(Math.floor(s/60))}:${pad(s%60)}`;
 function durRow(){const w=S.set.work,b=S.set.brk;return`<div class="dur"><span>Focus</span>${[25,45,60,90].map(m=>`<button data-act="p-dur" data-k="work" data-v="${m}" aria-pressed="${w===m}">${m}</button>`).join('')}<input class="p-custom" data-k="work" type="number" min="1" max="240" value="${w}" aria-label="Durée du focus en minutes">min
  <span style="margin-left:8px">Pause</span>${[5,10,15].map(m=>`<button data-act="p-dur" data-k="brk" data-v="${m}" aria-pressed="${b===m}">${m}</button>`).join('')}<input class="p-custom" data-k="brk" type="number" min="1" max="60" value="${b}" aria-label="Durée de la pause en minutes">min</div>`}
@@ -540,13 +543,13 @@ function timerCard(){const w7=[...Array(7)].reduce((a,_,i)=>a+minsOn(dkey(addDay
  <p class="small">${minsOn(dkey())} min aujourd’hui · ${Math.floor(w7/60)} h ${pad(w7%60)} sur 7 jours</p></section>`}
 function drawTimer(){const tot=(P.phase==='work'?S.set.work:S.set.brk)*60;
  $$('.tm-time').forEach(e=>e.textContent=fmt(P.left));$$('.tm-bar').forEach(e=>e.style.width=Math.max(0,100-P.left/Math.max(tot,P.left)*100)+'%');$$('.tm-go').forEach(e=>e.textContent=P.run?'Pause':'Démarrer')}
-function phase(p){P.phase=p;P.run=false;P.left=(p==='work'?S.set.work:S.set.brk)*60;render();trayLater()}
+function phase(p){P.phase=p;P.run=false;P.left=(p==='work'?S.set.work:S.set.brk)*60;timerShare();save({noAgent:true})}
 function tick(){if(!P.run)return;P.left=Math.max(0,Math.round((P.end-Date.now())/1000));
  if(P.left<=0){if(P.phase==='work'){const k=dkey();S.focus[k]=S.focus[k]||{};S.focus[k][P.mat]=(S.focus[k][P.mat]||0)+S.set.work;
-   notify(`${S.set.work} min de ${P.mat} : bravo ! Pause de ${S.set.brk} min.`);P.phase='brk';P.left=S.set.brk*60;save()}
+   notify(`${S.set.work} min de ${P.mat} : bravo ! Pause de ${S.set.brk} min.`);P.phase='brk';P.left=S.set.brk*60;P.run=false;timerShare();save()}
   else{notify('Fin de la pause, on y retourne.');phase('work')}P.run=false}
  drawTimer()}
-function pGo(){if(P.run){P.left=Math.max(0,Math.round((P.end-Date.now())/1000));P.run=false}else{P.end=Date.now()+P.left*1000;P.run=true;audio()}drawTimer();trayLater()}
+function pGo(){if(P.run){P.left=Math.max(0,Math.round((P.end-Date.now())/1000));P.run=false}else{P.end=Date.now()+P.left*1000;P.run=true;audio()}drawTimer();timerShare();save({noAgent:true})}
 
 /* ---------- rappels, son, toasts ---------- */
 let AC=null;function audio(){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume&&AC.resume()}catch(e){}}

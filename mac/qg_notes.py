@@ -475,7 +475,17 @@ def run_anki(body):
     if j.get('error'):
         return {'err': f'AnkiConnect : {j["error"]}'}
     days = {d: int(n) for d, n in (j.get('result') or []) if re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(d)) and int(n) > 0}
-    return {'ok': True, 'days': days, 'at': int(time.time() * 1000)}
+    res = {'ok': True, 'days': days, 'at': int(time.time() * 1000)}
+    # cartes encore à réviser aujourd'hui (pour la flamme qui grossit)
+    try:
+        q = urllib.request.Request(ANKI, json.dumps({'action': 'findCards', 'version': 6, 'params': {'query': 'is:due'}}).encode(), {'Content-Type': 'application/json'})
+        with urllib.request.urlopen(q, timeout=8) as resp:
+            r = json.loads(resp.read().decode('utf-8'))
+        if not r.get('error'):
+            res['due'] = len(r.get('result') or [])
+    except (urllib.error.URLError, OSError, ValueError):
+        pass
+    return res
 
 
 def run(body, store):

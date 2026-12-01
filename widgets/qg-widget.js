@@ -17,6 +17,7 @@
 //   objectifs   avancement de tes objectifs
 //   annee       journée, semaine et année de prépa en barres
 //   motivation  une phrase qui change à chaque mise à jour
+//   anki        ta série de jours de révision Anki (touche pour ouvrir Anki)
 //   surprise    un widget différent à chaque mise à jour
 // Lance le script dans l'app (sans widget) pour la mini-app : cocher, ajouter, réviser, lancer un focus.
 
@@ -36,6 +37,8 @@ const C = {
   red: dyn('#b42318', '#f97066'),
   green: dyn('#2f6f4f', '#7fc8a0'),
 };
+const AK = dyn('#d9702b', '#f0a05a');
+const AKH = [C.line, dyn('#f3d3bd', '#5a3a24'), dyn('#eba878', '#8a552f'), dyn('#e0884a', '#bd7440'), AK];
 const HEAT = [dyn('#ececec', '#262626'), dyn('#cfd8d2', '#2f4a3b'), dyn('#97b5a4', '#3f7458'), dyn('#5c8a72', '#5fa27d'), dyn('#2f6f4f', '#8fd4ad')];
 
 // ---------- dates ----------
@@ -200,7 +203,13 @@ function derive(S) {
   const errs = (S.errs || []).filter(e => !e.ok);
   const errsDue = errs.filter(e => e.next <= today);
   const goals = (S.goals || []).map(g => ({ ...g, pct: (g.steps || []).length ? g.steps.filter(s => s.d).length / g.steps.length : 0 }));
+  const ad = (S.anki && S.anki.d) || {};
+  let ast = 0;
+  for (let i = ad[today] ? 0 : 1; i < 2000 && ad[dk(addDays(-i))]; i++) ast++;
+  let arec = 0, run = 0, prev = null;
+  for (const k of Object.keys(ad).filter(k => ad[k] > 0).sort()) { run = prev && dk(addDays(1, prev)) === k ? run + 1 : 1; arec = Math.max(arec, run); prev = k; }
   return {
+    anki: { has: !!S.anki, d: ad, st: ast, rec: Math.max(arec, ast), today: ad[today] || 0, n30: [...Array(30)].reduce((a, _, i) => a + (ad[dk(addDays(-i))] || 0), 0) },
     S, set, dl: daysTo(set.concours || '2027-03-01'), cname: set.cname || 'le concours blanc', work: +set.work || 25,
     todos, later, doneToday, events, ds: events.filter(isDS), colles: events.filter(e => e.type === 'Colle'), dayItems,
     fOn, streak, minToday: fOn(today), min7: range(7).reduce((a, k) => a + fOn(k), 0), min30: range(30).reduce((a, k) => a + fOn(k), 0), subjMin,
@@ -754,9 +763,111 @@ W.motivation = (w, x, fam) => {
   if (fam !== 'small') { const r = hstack(w); pill(r, `▶ Lancer ${x.work} min`, siteUrl('focus-' + x.work), true); r.addSpacer(); }
 };
 
-const ROTATION = ['resume', 'focus', 'semaine', 'ds', 'erreur', 'serie', 'notes', 'objectifs', 'annee', 'motivation', 'taches'];
+function flame(stack, size) {
+  try {
+    const sym = SFSymbol.named('flame.fill');
+    sym.applyFont(Font.systemFont(size));
+    const img = stack.addImage(sym.image);
+    img.tintColor = AK;
+    img.imageSize = new Size(size, size);
+  } catch (e) { text(stack, '🔥', size * 0.8); }
+}
+function ankiWeek(stack, a, dot) {
+  const row = hstack(stack);
+  const idx = (new Date().getDay() + 6) % 7;
+  'LMMJVSD'.split('').forEach((l, j) => {
+    const k = dk(addDays(j - idx)), on = a.d[k] > 0, now = k === today, fut = k > today;
+    const col = vstack(row);
+    col.centerAlignContent();
+    const t = text(col, l, 9, now ? C.ink : C.mute, now ? 'bold' : null); t.centerAlignText();
+    col.addSpacer(3);
+    const c = hstack(col);
+    c.size = new Size(dot, dot);
+    c.cornerRadius = dot / 2;
+    c.centerAlignContent();
+    if (on) { c.backgroundColor = AK; const v = text(c, '✓', dot * 0.6, Color.white(), 'bold'); v.centerAlignText(); }
+    else { c.borderWidth = now ? 1.5 : 1; c.borderColor = now ? C.mute : C.line; if (fut) c.backgroundColor = Color.clear(); }
+    if (j < 6) row.addSpacer(dot > 15 ? 6 : 4);
+  });
+}
+function ankiHeat(stack, a, weeks, cell, gap) {
+  const grid = hstack(stack);
+  const start = addDays(-((new Date().getDay() + 6) % 7) - 7 * (weeks - 1));
+  for (let w = 0; w < weeks; w++) {
+    const col = vstack(grid);
+    for (let d = 0; d < 7; d++) {
+      const day = new Date(start); day.setDate(start.getDate() + w * 7 + d);
+      const k = dk(day), n = a.d[k] || 0;
+      const c = col.addStack();
+      c.size = new Size(cell, cell);
+      c.cornerRadius = Math.max(2, cell / 4);
+      c.backgroundColor = k > today ? Color.clear() : AKH[n <= 0 ? 0 : n < 20 ? 1 : n < 50 ? 2 : n < 100 ? 3 : 4];
+      if (d < 6) col.addSpacer(gap);
+    }
+    if (w < weeks - 1) grid.addSpacer(gap);
+  }
+}
+W.anki = (w, x, fam) => {
+  const a = x.anki;
+  w.url = siteUrl('anki-open');
+  const head = (s, size) => {
+    const r = hstack(s);
+    r.centerAlignContent();
+    flame(r, size * 0.8);
+    r.addSpacer(6);
+    text(r, String(a.st), size, AK, 'light').minimumScaleFactor = 0.6;
+    r.addSpacer(4);
+    const u = vstack(r); u.addSpacer(size * 0.35); text(u, a.st > 1 ? 'jours' : 'jour', size * 0.45, AK, 'medium');
+    s.addSpacer(1);
+    text(s, 'jours consécutifs', 11, C.mute);
+    s.addSpacer(2);
+    text(s, a.today ? `${plural(a.today, 'carte')} aujourd’hui` : (a.st ? 'Révise pour garder ta série' : 'Pas encore révisé'), 11, AK, 'medium');
+  };
+  if (!a.has) { label(w, 'Anki'); empty(w, 'Ouvre la page Anki du site sur ton Mac pour lancer le comptage.'); return; }
+  if (fam === 'small') {
+    text(w, 'ANKI · SÉRIE', 10, C.mute, 'bold');
+    w.addSpacer(4);
+    head(w, 32);
+    w.addSpacer();
+    ankiWeek(w, a, 14);
+    w.addSpacer(4);
+    text(w, `Record : ${a.rec} j`, 10, C.mute);
+    return;
+  }
+  if (fam === 'medium') {
+    const row = hstack(w);
+    const left = vstack(row);
+    left.size = new Size(120, 0);
+    text(left, 'ANKI · SÉRIE', 10, C.mute, 'bold');
+    left.addSpacer(4);
+    head(left, 34);
+    left.addSpacer();
+    text(left, `Record : ${a.rec} j`, 10, C.mute);
+    row.addSpacer(10);
+    const right = vstack(row);
+    ankiWeek(right, a, 16);
+    right.addSpacer(8);
+    ankiHeat(right, a, 12, 9, 3);
+    return;
+  }
+  text(w, 'ANKI · SÉRIE', 11, C.mute, 'bold');
+  w.addSpacer(8);
+  head(w, 44);
+  w.addSpacer(14);
+  ankiWeek(w, a, 22);
+  w.addSpacer(14);
+  label(w, '16 semaines', `${a.n30} cartes sur 30 j`);
+  ankiHeat(w, a, 16, 14, 4);
+  w.addSpacer();
+  const f = hstack(w);
+  text(f, `Record : ${a.rec} j`, 11, C.mute);
+  f.addSpacer();
+  text(f, 'Touche pour ouvrir Anki', 11, C.mute);
+};
+
+const ROTATION = ['resume', 'focus', 'semaine', 'ds', 'erreur', 'serie', 'notes', 'objectifs', 'anki', 'annee', 'motivation', 'taches'];
 function surprise(x) {
-  const ok = m => !(m === 'notes' && !x.grades.length) && !(m === 'objectifs' && !x.goals.length) && !(m === 'erreur' && !x.errs.length) && !(m === 'ds' && !x.ds.length);
+  const ok = m => !(m === 'notes' && !x.grades.length) && !(m === 'objectifs' && !x.goals.length) && !(m === 'erreur' && !x.errs.length) && !(m === 'ds' && !x.ds.length) && !(m === 'anki' && !x.anki.has);
   const list = ROTATION.filter(ok);
   return list[slot % list.length];
 }
@@ -777,6 +888,7 @@ function accessory(w, x, mode, fam, opt) {
     objectifs: [x.goals[0] ? `${x.goals[0].t} · ${Math.round(x.goals[0].pct * 100)} %` : 'Aucun objectif', [x.goals[0] ? `${Math.round(x.goals[0].pct * 100)}` : '—', '%'], x.goals.slice(0, 3).map(g => `${Math.round(g.pct * 100)} % ${g.t}`)],
     annee: (() => { const [a, b] = yearBounds(), v = Math.round(100 * (Date.now() - a) / (b - a)); return [`Année de prépa : ${v} %`, [String(v), '%'], [`Année : ${v} %`, `J-${x.dl} ${x.cname}`]]; })(),
     motivation: [PHRASES[slot % PHRASES.length], [`J-${x.dl}`, ''], [PHRASES[slot % PHRASES.length]]],
+    anki: [`Anki : série ${x.anki.st} j · ${plural(x.anki.today, 'carte')}`, [String(x.anki.st), 'j'], [`Anki : série ${x.anki.st} j`, x.anki.today ? `${plural(x.anki.today, 'carte')} aujourd’hui` : 'Pas encore révisé', `Record : ${x.anki.rec} j`]],
   };
   const [inline, circ, rect] = A[mode] || A.resume;
   if (fam === 'accessoryInline') { text(w, inline, 12); return; }
@@ -795,7 +907,7 @@ const ALIAS = {
   '': 'resume', resume: 'resume', accueil: 'resume', taches: 'taches', tache: 'taches', todo: 'taches', planning: 'planning', agenda: 'planning',
   focus: 'focus', minuteur: 'focus', timer: 'focus', ds: 'ds', semaine: 'semaine', week: 'semaine', erreur: 'erreur', erreurs: 'erreur', carnet: 'erreur',
   serie: 'serie', stats: 'serie', heatmap: 'serie', notes: 'notes', note: 'notes', moyenne: 'notes', objectifs: 'objectifs', objectif: 'objectifs',
-  annee: 'annee', progression: 'annee', motivation: 'motivation', motiv: 'motivation', citation: 'motivation', surprise: 'surprise', mix: 'surprise', aleatoire: 'surprise',
+  anki: 'anki', flashcards: 'anki', cartes: 'anki', annee: 'annee', progression: 'annee', motivation: 'motivation', motiv: 'motivation', citation: 'motivation', surprise: 'surprise', mix: 'surprise', aleatoire: 'surprise',
 };
 function parseParam(p) {
   const s = String(p || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -948,6 +1060,7 @@ async function app(q) {
     header('À venir');
     for (const e of x.events.slice(0, 5)) line(evTitle(e), `${dayWord(e.date)}${e.h ? ' · ' + e.h : ''}`);
     if (!x.events.length) line('Rien de prévu');
+    if (x.anki.has) { header('Anki', `Série de ${plural(x.anki.st, 'jour')} · record ${x.anki.rec} j`); line(x.anki.today ? `${plural(x.anki.today, 'carte')} aujourd’hui` : 'Pas encore révisé aujourd’hui', null, () => Safari.open(siteUrl('anki')), true); }
     header('Plus');
     line('Aperçu des widgets', 'Voir chaque widget avant de l’ajouter', async () => { await preview(S); });
     line('Ouvrir le site', null, () => Safari.open(SITE), true);

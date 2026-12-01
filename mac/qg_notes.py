@@ -458,6 +458,26 @@ def run_plus(body, store):
     return {'ok': True, 'src': 'plus', 'grades': list(dedup.values()), 'pages': pages, 'menu': list(uniq.values())[:80], 'at': int(time.time() * 1000)}
 
 
+# ---------- Anki (Anki ordi + extension AnkiConnect, code 2055492159) ----------
+ANKI = os.environ.get('QG_ANKI_URL', 'http://127.0.0.1:8765')
+
+
+def run_anki(body):
+    if body.get('open'):
+        r = subprocess.run(['open', '-a', 'Anki'], capture_output=True, timeout=15)
+        return {'ok': r.returncode == 0, 'err': None if r.returncode == 0 else 'Anki n’est pas installé sur ce Mac.'}
+    req = urllib.request.Request(ANKI, json.dumps({'action': 'getNumCardsReviewedByDay', 'version': 6}).encode(), {'Content-Type': 'application/json'})
+    try:
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            j = json.loads(resp.read().decode('utf-8'))
+    except (urllib.error.URLError, OSError, ValueError):
+        return {'off': True, 'err': 'Anki est fermé, ou l’extension AnkiConnect n’est pas installée.'}
+    if j.get('error'):
+        return {'err': f'AnkiConnect : {j["error"]}'}
+    days = {d: int(n) for d, n in (j.get('result') or []) if re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(d)) and int(n) > 0}
+    return {'ok': True, 'days': days, 'at': int(time.time() * 1000)}
+
+
 def run(body, store):
     src = (body or {}).get('src')
     try:
@@ -465,6 +485,8 @@ def run(body, store):
             return run_ed(body, store)
         if src == 'plus':
             return run_plus(body, store)
+        if src == 'anki':
+            return run_anki(body)
         if src == 'status':
             return {'ok': True, 'ed': bool(keychain(SVC_ED)[0]), 'plus': bool(keychain(SVC_PLUS)[0])}
         return {'err': 'source inconnue'}

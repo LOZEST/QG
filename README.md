@@ -69,6 +69,7 @@ Au premier lancement, chacun choisit son groupe de khôlle (1 à 11) et son grou
 | `objectifs` | avancement des objectifs |
 | `annee` | journée, semaine et année de prépa en barres |
 | `motivation` | une phrase qui change à chaque mise à jour |
+| `anki` | ta série de jours de révision Anki, la semaine et l'historique ; toucher ouvre Anki |
 | `surprise` | un widget différent à chaque mise à jour |
 
 5. Lancer le script dans Scriptable ouvre une mini-app : cocher une tâche, en ajouter une, réviser une erreur (« Je savais » / « À revoir »), lancer un focus, voir un aperçu de chaque widget. Les changements arrivent tout de suite sur le site (et dans Rappels si QG Sync tourne).
@@ -86,6 +87,13 @@ Ensuite, **Notes → Récupérer automatiquement** : « École Directe » ou « 
 - Pour effacer les identifiants : Trousseaux d'accès → chercher « QG Prépa ».
 
 **À la main** : Notes → Coller un tableau de notes : copie le tableau de notes, colle-le, vérifie l'aperçu, puis importe.
+
+## Anki
+
+Onglet **Anki** : série de jours consécutifs, cartes du jour, semaine, record et historique sur 20 semaines.
+1. Dans Anki sur le Mac : Outils → Modules → Obtenir des modules, code **2055492159** (AnkiConnect), puis redémarrer Anki.
+2. QG Sync lit tes révisions toutes les 5 minutes tant qu'Anki et le site (localhost:47800) sont ouverts sur le Mac. Anki garde tout l'historique : rien n'est perdu si QG rate un jour.
+3. « Ouvrir Anki » (site ou widget `anki`) lance Anki sur le Mac ; sur iPhone, ouvre AnkiMobile s'il est installé.
 
 ## Carnet d'erreurs
 

@@ -149,6 +149,14 @@ body.widget #widget{display:block}
 .wg .row{padding:7px 0}
 @media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{display:flow-root;border:0;padding:2px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mute)}.stack td:empty{display:none}.mrow{grid-template-columns:6em minmax(0,1fr) 3em}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.anki-top{display:flex;align-items:center;gap:16px;margin:8px 0 4px}.anki-top svg{width:52px;height:62px;flex:none}
+.ak-u{font-size:20px;color:var(--ak)}.anki .huge{color:var(--ak)}.ak-today{color:var(--ak);margin:6px 0 18px}
+.ak-week{display:flex;gap:10px;margin:0 0 10px}.ak-week div{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:13px;color:var(--mute)}
+.ak-week div.now span{color:var(--ink);font-weight:600}.ak-week i{width:26px;height:26px;border-radius:50%;border:1.5px solid var(--line);display:grid;place-items:center;font-style:normal;font-size:14px;color:#fff}
+.ak-week i.on{background:var(--ak);border-color:var(--ak)}.ak-week div.now i{outline:2px solid var(--mute);outline-offset:2px}.ak-week i.fut{opacity:.45}
+.heat{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,12px);grid-auto-columns:12px;gap:3px;margin:8px 0}.heat i{border-radius:3px;background:var(--line)}
+.heat i.l1{background:color-mix(in srgb,var(--ak) 30%,var(--line))}.heat i.l2{background:color-mix(in srgb,var(--ak) 55%,var(--line))}.heat i.l3{background:color-mix(in srgb,var(--ak) 80%,var(--line))}.heat i.l4{background:var(--ak)}.heat i.fut{background:none}
+:root{--ak:light-dark(#d9702b,#f0a05a)}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -159,7 +167,7 @@ body.widget #widget{display:block}
     <div class="count" id="count"></div>
   </div>
   <nav class="tabs scroll" id="tabs" aria-label="Sections">
-    <a href="#aujourdhui">Aujourd'hui</a><a href="#taches">Tâches</a><a href="#objectifs">Objectifs</a><a href="#rappels">Rappels</a><a href="#planning">Planning</a><a href="#notes">Notes</a><a href="#erreurs">Erreurs</a><a href="#reglages">Réglages</a>
+    <a href="#aujourdhui">Aujourd'hui</a><a href="#taches">Tâches</a><a href="#objectifs">Objectifs</a><a href="#rappels">Rappels</a><a href="#planning">Planning</a><a href="#notes">Notes</a><a href="#erreurs">Erreurs</a><a href="#anki">Anki</a><a href="#reglages">Réglages</a>
   </nav>
 </header>
 <main id="view"></main>
@@ -294,6 +302,35 @@ const gPct=g=>g.steps.length?Math.round(100*g.steps.filter(s=>s.d).length/g.step
 
 /* ---------- vues ---------- */
 const V={};
+/* ---------- Anki : série de révisions (Anki ordi + AnkiConnect, relevé par QG Sync) ---------- */
+let ankiMsg='',ankiBusy=false;
+const ankiD=()=>(S.anki&&S.anki.d)||{};
+const dAdd=(k,n)=>dkey(addDays(n,new Date(k+'T12:00')));
+function ankiStats(){const d=ankiD(),k=dkey();let st=0;for(let i=d[k]?0:1;i<2000&&d[dAdd(k,-i)];i++)st++;
+ let rec=0,run=0,prev=null;for(const x of Object.keys(d).filter(x=>d[x]>0).sort()){run=prev&&dAdd(prev,1)===x?run+1:1;rec=Math.max(rec,run);prev=x}
+ let n30=0;for(let i=0;i<30;i++)n30+=d[dAdd(k,-i)]||0;return{st,rec:Math.max(rec,st),today:d[k]||0,n30}}
+async function ankiGet(quiet){if(ankiBusy||!(agentOK&&agentV>=4))return;ankiBusy=true;if(!quiet)render();let j;
+ try{j=await(await fetch(AGENT+'/notes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({src:'anki'})})).json()}catch(e){j={err:'QG Sync ne répond pas.'}}
+ ankiBusy=false;ankiMsg=j.ok?'':(j.err||'Erreur.');
+ if(j.ok){const nd={...ankiD(),...j.days};const ch=JSON.stringify(nd)!==JSON.stringify(ankiD());S.anki={d:nd,at:j.at};if(ch||!quiet)save();else localStore()}
+ if(!quiet||route()==='anki')render()}
+async function ankiOpen(){if(agentOK===null)await agentPing();if(agentOK){try{const j=await(await fetch(AGENT+'/notes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({src:'anki',open:true})})).json();if(j.err)toast(j.err)}catch(e){toast('QG Sync ne répond pas.')}setTimeout(()=>ankiGet(true),20000)}
+ else location.href='anki://'}
+function ankiAuto(){if(agentOK&&agentV>=4&&document.visibilityState==='visible')ankiGet(true)}
+function ankiHash(){if(location.hash!=='#anki-open')return false;history.replaceState(null,'',location.pathname+location.search+'#anki');render(true);ankiOpen();return true}
+const FLAME='<svg viewBox="0 0 44 52" aria-hidden="true"><path d="M22 2c2 9 12 14 12 27a12 12 0 0 1-24 0c0-6 3-10 6-13 0 5 2 8 5 9-2-8 0-16 1-23z" fill="var(--ak)"/><path d="M22 28c3 4 6 6 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z" fill="light-dark(#f6c56b,#f7d27f)"/></svg>';
+V.anki=()=>{const a=ankiStats(),k=dkey(),idx=todayIdx(),d=ankiD(),on=agentOK&&agentV>=4;
+ const lvl=n=>n<=0?'':n<20?'l1':n<50?'l2':n<100?'l3':'l4',start=dAdd(k,-idx-7*19);
+ const heat=[...Array(140)].map((_,i)=>{const x=dAdd(start,i);return`<i class="${x>k?'fut':lvl(d[x]||0)}" title="${esc(fdate(x))} : ${d[x]||0} carte${(d[x]||0)>1?'s':''}"></i>`}).join('');
+ return`<h1>Anki</h1><div class="anki"><div class="anki-top">${FLAME}<div><span class="huge">${a.st}</span> <span class="ak-u">jour${a.st>1?'s':''}</span><p class="small" style="margin:0">jours consécutifs${a.st&&!a.today?' · révise aujourd’hui pour garder ta série':''}</p></div></div>
+ <p class="ak-today">${a.today?`${a.today} carte${a.today>1?'s':''} révisée${a.today>1?'s':''} aujourd’hui`:'Pas encore révisé aujourd’hui'}</p>
+ <div class="ak-week">${'LMMJVSD'.split('').map((l,j)=>{const x=dAdd(k,j-idx);return`<div class="${x===k?'now':''}"><span>${l}</span><i class="${d[x]?'on':''}${x>k?' fut':''}">${d[x]?'✓':''}</i></div>`}).join('')}</div>
+ <p class="small">Record : ${a.rec} j · ${a.n30} cartes sur 30 jours</p>
+ <div class="row2"><button class="btn" data-act="anki-open">Ouvrir Anki</button>${on?`<button class="btn ghost" data-act="anki-get"${ankiBusy?' disabled':''}>${ankiBusy?'Lecture…':'Actualiser'}</button>`:''}</div>
+ <p class="small">${esc(ankiMsg||(on?(S.anki&&S.anki.at?'Dernière lecture : '+fwhen(S.anki.at)+'. QG relève tes révisions toutes les 5 minutes tant qu’Anki est ouvert.':'Ouvre Anki pour que QG lise tes révisions.'):'Les révisions sont relevées par QG Sync sur ton Mac, quand le site y est ouvert. Ici, la série affichée est la dernière connue.'))}</p>
+ <section style="margin-top:22px"><h3>20 dernières semaines</h3><div class="heat">${heat}</div></section>
+ <details><summary>Installer le comptage automatique</summary><p class="small">1. Dans Anki sur le Mac : Outils → Modules → Obtenir des modules, code <b>2055492159</b> (AnkiConnect), puis redémarre Anki.<br>2. Garde QG Sync et le site ouverts sur le Mac (localhost:47800) : tes révisions sont lues toutes les 5 minutes tant qu’Anki est ouvert. Anki garde tout l’historique, donc rien n’est perdu si QG rate un jour.<br>3. Widget : écris <code>anki</code> dans « Parameter » d’un widget Scriptable.</p></details></div>`};
+
 V.aujourdhui=()=>{const td=todayTodos(),k=dkey(),dn=S.todos.filter(t=>t.done&&t.doneAt===k);
  const wk=S.week.filter(w=>+w.day===todayIdx()).map(w=>({...w,date:k})).concat(S.events.filter(e=>e.date===k)).sort(cmpEv),up=upRem().slice(0,3);
  const nx=dkey(addDays(7)),soon=S.events.filter(e=>e.date>k&&e.date<=nx&&e.type!=='SI').sort(cmpEv),ed=errDue().length;
@@ -306,6 +343,7 @@ V.aujourdhui=()=>{const td=todayTodos(),k=dkey(),dn=S.todos.filter(t=>t.done&&t.
  ${timerCard()}
   <section><h3>Au programme</h3>${wk.length?`<ul class="list">${wk.map(e=>evRow(e,false)).join('')}</ul>`:empty('Ni khôlle ni DS aujourd’hui.')}</section>
   ${soon.length?`<section><h3>7 prochains jours</h3><ul class="list">${soon.map(e=>evRow(e,true).replace(/<button class="ed"[^]*?<\/button><button class="x"[^]*?<\/button>/,'')).join('')}</ul><a class="link" href="#planning">Tout le planning</a></section>`:''}
+  ${S.anki?(a=>`<section><h3>Anki</h3><p style="margin:0"><a class="link" style="margin:0;color:var(--ink)" href="#anki">Série de ${a.st} jour${a.st>1?'s':''} · ${a.today?a.today+' carte'+(a.today>1?'s':'')+' aujourd’hui':'pas encore révisé aujourd’hui'}</a></p></section>`)(ankiStats()):''}
   ${ed?`<section><h3>Carnet d’erreurs</h3><p style="margin:0"><a class="link" style="margin:0;color:var(--ink)" href="#erreurs">${ed} erreur${ed>1?'s':''} à revoir aujourd’hui</a></p></section>`:''}
   ${up.length?`<section><h3>Rappels</h3><ul class="list">${up.map(remRow).join('')}</ul></section>`:''}
   <section><h3>Objectifs</h3>${S.goals.slice(0,3).map(g=>`<div class="gm"><p>${esc(g.t)}</p><div class="prog" style="margin:4px 0 0"><div class="bar"><i style="width:${gPct(g)}%"></i></div><b>${gPct(g)}%</b></div></div>`).join('')||empty('Aucun.')}</section>`};
@@ -654,7 +692,7 @@ function applePayload(){const f=from30(),t=to35(),tb=S.tomb||[],reset=S.calV!==C
 /* agent local : synchro automatique sans bouton */
 const AGENT=location.port==='47800'?location.origin:'http://127.0.0.1:47800';let agentOK=null,agentV=0,agentWas=null,agentBusy=false,agentAgain=false,agentT=null;
 const isGH=()=>typeof claude==='undefined';
-async function agentPing(){if(!isGH())return false;const was=[agentOK,agentV];try{const r=await fetch(AGENT+'/ping',{cache:'no-store'});agentOK=r.ok;if(r.ok){try{agentV=(await r.json()).v||0}catch(x){}}}catch(e){agentOK=false}if((was[0]!==agentOK||was[1]!==agentV)&&route()==='notes')render();return agentOK}
+async function agentPing(){if(!isGH())return false;const was=[agentOK,agentV];try{const r=await fetch(AGENT+'/ping',{cache:'no-store'});agentOK=r.ok;if(r.ok){try{agentV=(await r.json()).v||0}catch(x){}}}catch(e){agentOK=false}if((was[0]!==agentOK||was[1]!==agentV)&&(route()==='notes'||route()==='anki'))render();return agentOK}
 function agentSoon(ms){if(!agentOK)return;clearTimeout(agentT);agentT=setTimeout(agentSync,ms||1500)}
 async function agentSync(){if(!isGH()||agentOK===false&&!(await agentPing()))return;if(agentBusy){agentAgain=true;return}agentBusy=true;setSyncLabel();
  const ap=applePayload(),sent=[...(ap.delRems||[]),...(ap.delEvents||[])];
@@ -776,6 +814,8 @@ const A={
  'tf':(id,b)=>{tf=b.dataset.v;render()},
  'goal-del':id=>del('goals',id),
  'tgt-del':id=>del('targets',id),
+ 'anki-open':()=>ankiOpen(),
+ 'anki-get':()=>ankiGet(),
  'step':(id,b)=>{const g=find('goals',id),s=g&&g.steps[+b.dataset.i];if(s){s.d=b.checked;save()}},
  'step-del':(id,b)=>{const g=find('goals',id);if(g){g.steps.splice(+b.dataset.i,1);save()}},
  'rem-del':id=>del('rem',id),'rem-clear':()=>{S.rem.filter(r=>r.off).forEach(r=>tomb('rem',r));S.rem=S.rem.filter(r=>!r.off);save()},
@@ -838,13 +878,13 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;
  let fd;try{fd=new FormData(f,e.submitter)}catch(x){fd=new FormData(f)}F[f.id]?.(fd,f);if(document.activeElement&&document.activeElement.blur&&f.id!=='f-quick')document.activeElement.blur();render(true);if(f.id==='f-quick')setTimeout(()=>$('#f-quick input')?.focus(),0)});
 function focusHash(){const m=location.hash.match(/^#focus(?:-(\d{1,3}))?$/);if(!m)return false;if(m[1]&&!P.run)setDur('work',m[1]);
  if(P.phase!=='work'&&!P.run)phase('work');history.replaceState(null,'',location.pathname+location.search+'#aujourdhui');render(true);zen(true);return true}
-window.addEventListener('hashchange',()=>{if(focusHash())return;impArm=false;render(true);window.scrollTo(0,0)});
+window.addEventListener('hashchange',()=>{if(focusHash()||ankiHash())return;impArm=false;render(true);window.scrollTo(0,0)});
 
 checkBridgeHash();
 sbInit();
 render();
-focusHash();
-agentStart();
+focusHash()||ankiHash();
+agentStart();setInterval(ankiAuto,5*60000);setTimeout(ankiAuto,6000);
 setInterval(tick,1000);setInterval(notesAuto,60000);setTimeout(notesAuto,9000);setInterval(checkRem,15000);setTimeout(checkRem,11000);
 initDb().then(()=>{checkRem()});
 initDesk();

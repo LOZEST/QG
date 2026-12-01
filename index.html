@@ -435,7 +435,7 @@ async function notesGet(src,extra,quiet){if(nt.busy)return;nt.busy=src;nt.msg=''
 function notesAuto(){if(S.set.autoNotes&&agentV>=4&&!nt.busy&&!nt.need&&document.visibilityState==='visible'&&Date.now()-(S.set.notesAt||0)>20*36e5&&Date.now()-ntTried>36e5)notesGet('ed',{},true)}
 function notesBlock(){let h='<section class="nauto"><h3>Récupérer automatiquement</h3>';
  if(!isGH())h+='<p class="small">Disponible sur ton site GitHub ou sur localhost:47800, avec QG Sync sur ton Mac.</p>';
- else if(!agentOK)h+='<p class="small">Il faut QG Sync qui tourne sur ton Mac (voir Réglages). Depuis le téléphone, les notes récupérées par le Mac arrivent toutes seules.</p>';
+ else if(!agentOK)h+=`<p class="small">Il faut QG Sync qui tourne sur ton Mac (voir Réglages). Depuis le téléphone, les notes récupérées par le Mac arrivent toutes seules.${location.port!=='47800'?' Si QG Sync est déjà installé, ton navigateur bloque sans doute l’accès depuis ce site : ouvre <a href="http://localhost:47800/#notes">localhost:47800</a>.':''}</p>`;
  else if(agentV<4)h+='<p class="small">Mets QG Sync à jour : double-clique sur « Identifiants notes.command » dans le dossier mac du dépôt.</p>';
  else{const b=nt.busy;h+=`<p class="small" style="margin:0 0 10px">Tes identifiants restent dans le trousseau du Mac. Pour les ranger ou les changer : « Identifiants notes.command » dans le dossier mac du dépôt.</p>
   <div class="row2"><button class="btn" data-act="nt-get" data-src="ed"${b?' disabled':''}>${b==='ed'?'Connexion…':'École Directe'}</button><button class="btn ghost" data-act="nt-get" data-src="plus"${b?' disabled':''}>${b==='plus'?'Connexion…':'+PLUS'}</button></div>

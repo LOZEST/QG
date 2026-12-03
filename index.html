@@ -79,6 +79,10 @@ label{display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--mute
 .err details{margin:4px 0 0}.err summary{padding:4px 0;font-size:14px}.err details p{margin:4px 0 0;padding-left:12px;border-left:2px solid var(--line)}
 .err .row2{margin-top:10px}.wk{margin:22px 0 2px}
 td input[type=checkbox]{width:16px;height:16px;min-height:0;accent-color:var(--ink)}td select{min-height:30px;font-size:14px;padding:0}
+.ic{width:12px;height:12px;vertical-align:-1px;margin-right:3px}.bell{white-space:nowrap}.opt{color:var(--mute);font-weight:400}
+.later{margin-top:22px}.later h3{display:flex;justify-content:space-between}.later h3 span{font-weight:400}.later .row{padding:7px 0}.later .tx{color:var(--mute);font-size:15px}.later .chk{width:15px;height:15px;margin-top:4px;opacity:.6}.later .when{width:6.6em;font-size:13px}.later .link{display:inline-block;margin-top:8px}
+.list .grp{list-style:none;padding:18px 0 0}.list .grp:first-child{padding-top:6px}.list .grp h3{margin:0}
+.quick input[type=date],.quick input[type=time]{flex:0 0 auto;width:auto;color:var(--mute);font-size:14px}
 .when{flex:none;width:7.6em;font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums;padding-top:1px}
 .filters{display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-bottom:4px}.filters input{flex:1 1 160px;width:auto}
 .seg{display:flex;gap:14px}
@@ -167,7 +171,7 @@ body.widget #widget{display:block}
     <div class="count" id="count"></div>
   </div>
   <nav class="tabs scroll" id="tabs" aria-label="Sections">
-    <a href="#aujourdhui">Aujourd'hui</a><a href="#taches">Tâches</a><a href="#objectifs">Objectifs</a><a href="#rappels">Rappels</a><a href="#planning">Planning</a><a href="#notes">Notes</a><a href="#erreurs">Erreurs</a><a href="#anki">Anki</a><a href="#reglages">Réglages</a>
+    <a href="#aujourdhui">Aujourd'hui</a><a href="#taches">Tâches</a><a href="#objectifs">Objectifs</a><a href="#planning">Planning</a><a href="#notes">Notes</a><a href="#erreurs">Erreurs</a><a href="#anki">Anki</a><a href="#reglages">Réglages</a>
   </nav>
 </header>
 <main id="view"></main>
@@ -210,6 +214,7 @@ function norm(s){if(!s||typeof s!=='object')s={};for(const k of['todos','goals',
  if(!s.focus||typeof s.focus!=='object')s.focus={};s.set=Object.assign({...DEFSET},s.set||{});
  if(!Array.isArray(s.set.subjects)||!s.set.subjects.length)s.set.subjects=[...DEFSET.subjects];
  for(const g of s.goals)if(!Array.isArray(g.steps))g.steps=[];
+ if(s.remMerged!==1){for(const r of s.rem){if(r.off&&!r.rep)continue;const at=String(r.at||'');s.todos.push({id:nid(),k:r.k||('r'+r.id),t:r.t,mat:'',due:at.slice(0,10),h:at.slice(11,16),rep:r.rep||'',prio:'normale',done:false,ap:!!r.ap,u:r.u||Date.now()})}s.rem=[];s.remMerged=1;migrated=true}
  if(s.set.kg===undefined&&!s.virgin){s.set.kg=2;s.set.cg='A'}
  if(s.dedupV!==1){const seen=new Map();s.events.sort((x,y)=>(y.ap?1:0)-(x.ap?1:0));s.events=s.events.filter(e=>{const k=e.date+'|'+(e.h||'')+'|'+e.type+'|'+(e.type==='SI'?'':(e.mat||''));if(seen.has(k))return false;seen.set(k,1);return true});s.events.sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:0);s.dedupV=1;s.calV=0;migrated=true}
  if(s.planV!==PLANV){const K=e=>e.date+'|'+(e.h||'')+'|'+e.type+'|'+(e.type==='SI'?'':(e.mat||''));const keep=new Set(s.events.filter(e=>!e.plan).map(K));s.events=s.events.filter(e=>!e.plan).concat(planFor(s.set.kg,s.set.cg).filter(e=>!keep.has(K(e))).map(e=>({...e,id:nid(),plan:true})));s.planV=PLANV;s.calV=0;
@@ -263,9 +268,12 @@ const upRem=()=>S.rem.filter(r=>!r.off).sort((a,b)=>a.at<b.at?-1:1);
 const byH=(a,b)=>a.h<b.h?-1:1;
 const minsOn=k=>Object.values(S.focus[k]||{}).reduce((a,b)=>a+b,0);
 
+const BELL='<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/></svg>';
+const repLbl=r=>r==='day'?'tous les jours':r==='week'?'chaque semaine':'';
+function remLbl(t){if(!t.h&&!t.rep)return'';return`<span class="bell">${t.h?BELL+esc(t.h):''}${t.rep?(t.h?' · ':'')+repLbl(t.rep):''}</span>`}
 function todoRow(t){return`<li class="row${t.done?' done':''}" data-id="${esc(t.id)}">
  <button class="chk" data-act="todo-toggle" aria-pressed="${!!t.done}" aria-label="${t.done?'Remettre à faire':'Marquer comme faite'}"></button>
- <div class="rt"><span class="tx" data-act="todo-edit" title="Cliquer pour modifier">${esc(t.t)}</span><span class="meta">${chip(t.mat)}${dueLbl(t)}${t.prio==='haute'&&!t.done?'<span class="pr">prioritaire</span>':''}</span></div>
+ <div class="rt"><span class="tx" data-act="todo-edit" title="Cliquer pour modifier">${esc(t.t)}</span><span class="meta">${chip(t.mat)}${dueLbl(t)}${remLbl(t)}${t.prio==='haute'&&!t.done?'<span class="pr">prioritaire</span>':''}</span></div>
  <button class="x" data-act="todo-del" aria-label="Supprimer">×</button></li>`}
 function remRow(r){return`<li class="row${r.off?' done':''}" data-id="${esc(r.id)}"><span class="when">${esc(fwhen(r.at))}</span>
  <div class="rt"><span>${esc(r.t)}</span><span class="meta">${r.rep?`<span class="pr">${r.rep==='day'?'tous les jours':'chaque semaine'}</span>`:''}</span></div>
@@ -324,7 +332,7 @@ V.anki=()=>{const a=ankiStats(),k=dkey(),idx=todayIdx(),d=ankiD(),on=agentOK&&ag
  const lvl=n=>n<=0?'':n<20?'l1':n<50?'l2':n<100?'l3':'l4',start=dAdd(k,-idx-7*19);
  const heat=[...Array(140)].map((_,i)=>{const x=dAdd(start,i);return`<i class="${x>k?'fut':lvl(d[x]||0)}" title="${esc(fdate(x))} : ${d[x]||0} carte${(d[x]||0)>1?'s':''}"></i>`}).join('');
  const pr=akProg();return`<h1>Anki</h1><div class="anki"><div class="anki-top" style="--fl:${(0.6+0.4*pr).toFixed(2)}">${FLAME}<div><span class="huge">${a.st}</span> <span class="ak-u">jour${a.st>1?'s':''}</span><p class="small" style="margin:0">jours consécutifs${a.st&&!a.today?' · révise aujourd’hui pour garder ta série':''}</p></div></div>
- <p class="ak-today">${a.today?`${a.today} carte${a.today>1?'s':''} révisée${a.today>1?'s':''} aujourd’hui`:'Pas encore révisé aujourd’hui'}${S.anki&&typeof S.anki.due==='number'&&S.anki.dueDay===k?(S.anki.due?` · encore ${S.anki.due} à faire`:' · tout est fait 🎉'):''}</p>
+ <p class="ak-today">${a.today?`${a.today} carte${a.today>1?'s':''} révisée${a.today>1?'s':''} aujourd’hui`:'Pas encore révisé aujourd’hui'}${S.anki&&typeof S.anki.due==='number'&&S.anki.dueDay===k?(S.anki.due?` · encore ${S.anki.due} à faire`:' · tout est fait'):''}</p>
  <div class="ak-week">${'LMMJVSD'.split('').map((l,j)=>{const x=dAdd(k,j-idx);return`<div class="${x===k?'now':''}"><span>${l}</span><i class="${d[x]?'on':''}${x>k?' fut':''}">${d[x]?'✓':''}</i></div>`}).join('')}</div>
  <p class="small">Record : ${a.rec} j · ${a.n30} cartes sur 30 jours</p>
  <div class="row2"><button class="btn" data-act="anki-open">Ouvrir Anki</button>${on?`<button class="btn ghost" data-act="anki-get"${ankiBusy?' disabled':''}>${ankiBusy?'Lecture…':'Actualiser'}</button>`:''}</div>
@@ -340,7 +348,8 @@ V.aujourdhui=()=>{const td=todayTodos(),k=dkey(),dn=S.todos.filter(t=>t.done&&t.
  return`${S.set.kg===undefined?`<section><h3>Bienvenue sur QG Prépa (TSI 1)</h3><p class="small" style="margin:0 0 10px">Choisis tes groupes : ton planning de khôlles, de DS et de SI se remplit tout seul.</p>${groupForm('f-groups','Remplir mon planning')}</section>`:''}${isGH()&&sb&&!sbUser?'<p class="ex"><a class="link" style="margin:0" href="#reglages">Connecte-toi</a> pour avoir les mêmes données sur tous tes appareils.</p>':''}${hasEx?`<p class="ex">Exemples de départ · <button class="link" data-act="clear-ex">effacer</button></p>`:''}
  <section><h1>${esc(d[0].toUpperCase()+d.slice(1))}</h1>
   <ul class="list">${td.map(todoRow).join('')||(dn.length?'':empty("Rien pour aujourd'hui."))}${dn.map(todoRow).join('')}</ul>
-  <form id="f-quick" class="quick"><input name="t" required placeholder="Nouvelle tâche" aria-label="Nouvelle tâche"><select name="mat" aria-label="Matière">${subjOpts()}</select></form></section>
+  <form id="f-quick" class="quick"><input name="t" required placeholder="Nouvelle tâche" aria-label="Nouvelle tâche"><select name="mat" aria-label="Matière">${subjOpts()}</select><input type="date" name="due" value="${k}" aria-label="Pour le"><input type="time" name="h" aria-label="Heure du rappel (facultatif)" title="Heure du rappel (facultatif)"></form>
+  ${laterBlock()}</section>
  ${timerCard()}
   <section><h3>Au programme</h3>${wk.length?`<ul class="list">${wk.map(e=>evRow(e,false)).join('')}</ul>`:empty('Ni khôlle ni DS aujourd’hui.')}</section>
   ${soon.length?`<section><h3>7 prochains jours</h3><ul class="list">${soon.map(e=>evRow(e,true).replace(/<button class="ed"[^]*?<\/button><button class="x"[^]*?<\/button>/,'')).join('')}</ul><a class="link" href="#planning">Tout le planning</a></section>`:''}
@@ -349,13 +358,22 @@ V.aujourdhui=()=>{const td=todayTodos(),k=dkey(),dn=S.todos.filter(t=>t.done&&t.
   ${up.length?`<section><h3>Rappels</h3><ul class="list">${up.map(remRow).join('')}</ul></section>`:''}
   <section><h3>Objectifs</h3>${S.goals.slice(0,3).map(g=>`<div class="gm"><p>${esc(g.t)}</p><div class="prog" style="margin:4px 0 0"><div class="bar"><i style="width:${gPct(g)}%"></i></div><b>${gPct(g)}%</b></div></div>`).join('')||empty('Aucun.')}</section>`};
 
+function laterTodos(){const tdIds=new Set(todayTodos().map(t=>t.id)),k=dkey();return S.todos.filter(t=>!t.done&&!tdIds.has(t.id)&&(!t.due||t.due>k)).sort(cmpTodo)}
+function whenLbl(t){if(!t.due)return'Sans date';if(t.due===dkey(addDays(1)))return'Demain';return fdate(t.due)}
+function laterBlock(){const L=laterTodos();if(!L.length)return'';const N=5;
+ return`<div class="later"><h3>Plus tard <span>${L.length} tâche${L.length>1?'s':''}</span></h3><ul class="list">${L.slice(0,N).map(t=>`<li class="row" data-id="${esc(t.id)}"><span class="when">${esc(whenLbl(t))}</span><button class="chk" data-act="todo-toggle" aria-pressed="false" aria-label="Marquer comme faite"></button><div class="rt"><span class="tx">${esc(t.t)}</span>${t.h||t.rep?`<span class="meta">${remLbl(t)}</span>`:''}</div></li>`).join('')}</ul>${L.length>N?`<a class="link" href="#taches">Voir les ${L.length-N} autres</a>`:''}</div>`}
 let tf='todo',tq='';
 const tList=()=>{const q=tq.toLowerCase();const L=S.todos.filter(t=>tf==='all'||(tf==='done'?t.done:!t.done)).filter(t=>!q||(t.t+' '+(t.mat||'')).toLowerCase().includes(q)).sort(cmpTodo);
- return L.map(todoRow).join('')||empty(tf==='done'?'Aucune tâche faite pour l’instant.':'Aucune tâche ici.')};
+ if(!L.length)return empty(tf==='done'?'Aucune tâche faite pour l’instant.':'Aucune tâche ici.');
+ if(tf!=='todo'||q)return L.map(todoRow).join('');
+ const k=dkey(),k1=dkey(addDays(1)),G=[['En retard',t=>t.due&&t.due<k],['Aujourd’hui',t=>t.due===k||(!t.due&&t.prio==='haute')],['Demain',t=>t.due===k1],['Plus tard',t=>t.due>k1],['Sans date',t=>!t.due&&t.prio!=='haute']];
+ return G.map(([n,f])=>{const g=L.filter(f);return g.length?`<li class="grp"><h3>${n}</h3></li>${g.map(todoRow).join('')}`:''}).join('')};
 V.taches=()=>`<h1>Tâches</h1><form id="f-todo" class="form">
  <label class="wide">Tâche<input name="t" required placeholder="Nouvelle tâche"></label>
  <label>Matière<select name="mat">${subjOpts()}</select></label><label>Pour le<input type="date" name="due" value="${dkey()}"></label>
- <label>Priorité<select name="prio"><option value="normale">Normale</option><option value="haute">Haute</option></select></label><button class="btn">Ajouter</button></form>
+ <label>Rappel à<input type="time" name="h" title="Facultatif : heure à laquelle te prévenir"></label>
+ <label>Répéter<select name="rep"><option value="">Jamais</option><option value="day">Tous les jours</option><option value="week">Chaque semaine</option></select></label>
+ <label>Priorité<select name="prio"><option value="normale">Normale</option><option value="haute">Haute</option></select></label><button class="btn">Ajouter</button></form>${notifNote()}
  <div class="filters"><div class="seg" role="group" aria-label="Filtre">${[['todo','À faire'],['done','Faites'],['all','Toutes']].map(([k,l])=>`<button data-act="tf" data-v="${k}" aria-pressed="${tf===k}">${l}</button>`).join('')}</div>
  <input id="tq" type="search" placeholder="Rechercher" value="${esc(tq)}" aria-label="Rechercher">${syncBtn('Synchroniser avec Rappels')}</div>
  <ul class="list" id="tlist">${tList()}</ul>`;
@@ -395,9 +413,10 @@ V.rappels=()=>{const now=new Date(),h=pad(Math.min(23,now.getHours()+1))+':00',a
  <label>Répéter<select name="rep"><option value="">Jamais</option><option value="day">Tous les jours</option><option value="week">Chaque semaine</option></select></label><button class="btn">Ajouter</button></form>
  <ul class="list">${act.map(remRow).join('')||empty('Aucun rappel.')}</ul><div class="row2">${syncBtn('Synchroniser avec Rappels')}</div>
  ${past.length?`<details><summary>Passés (${past.length})</summary><ul class="list">${past.slice(-30).reverse().map(remRow).join('')}</ul><button class="btn ghost sm" data-act="rem-clear">Effacer les rappels passés</button></details>`:''}`};
+V.rappels=()=>V.taches();
 function notifNote(){if(isApp){if(perms.notifications==='granted')return'';
   return'<p class="ex"><button class="link" data-act="perms">Activer les notifications</button></p>'}
- return'<p class="ex">Affichés quand la page est ouverte.</p>'}
+ return'<p class="ex">Rappel à : facultatif. Tu es prévenu à cette heure-là quand le site est ouvert, et par Rappels d’Apple sur tous tes appareils.</p>'}
 
 let pf='all';
 V.planning=()=>{const k=dkey(),f=e=>pf==='all'||(pf==='DS'?(e.type==='DS'||e.type==='Concours blanc'):e.type===pf);
@@ -559,9 +578,8 @@ let tt=null,undo=null;
 function toast(msg,u){const el=$('#toast');el.innerHTML=`<span>${esc(msg)}</span>${u?'<button data-act="undo">Annuler</button>':''}`;el.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>el.classList.remove('on'),u?6000:4500)}
 function notify(msg){toast(msg);beep();if(isApp&&perms.notifications==='granted')desk.notification.show({body:msg.slice(0,300)}).catch(()=>{})}
 function checkRem(){if(!ready)return;const now=Date.now();let ch=false;
- for(const r of S.rem){if(r.off)continue;const t=new Date(r.at).getTime();if(isNaN(t)||t>now)continue;
-  if(now-t<12*36e5)notify('Rappel : '+r.t);
-  if(r.rep){const d=new Date(r.at),st=r.rep==='day'?1:7;while(d.getTime()<=now)d.setDate(d.getDate()+st);r.at=localISO(d)}else r.off=true;r.u=Date.now();ch=true}
+ for(const t of S.todos){if(t.done||!t.h||!t.due)continue;const at=t.due+'T'+t.h,ms=new Date(at).getTime();if(isNaN(ms)||ms>now||t.fired===at)continue;
+  if(now-ms<12*36e5)notify('Rappel : '+t.t);t.fired=at;t.u=Date.now();ch=true}
  if(ch)save()}
 
 /* ---------- Mac : app, widget, barre des menus ---------- */
@@ -687,7 +705,7 @@ const b64e=t=>btoa(unescape(encodeURIComponent(t))).replace(/\+/g,'-').replace(/
 const b64d=b=>{b=b.replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';return decodeURIComponent(escape(atob(b)))};
 let calDirty=true,calLast=0;const CAL_EVERY=10*60000;
 function applePayload(){const f=from30(),t=to35(),tb=S.tomb||[],reset=S.calV!==CALV,withCal=reset||calDirty||Date.now()-calLast>CAL_EVERY;
- const rems=S.todos.filter(t=>!t.done||t.ap).map(t=>({key:akey('todos',t),list:L_T,title:t.t,due:t.due?t.due+'T08:00':'',done:!!t.done,u:t.u||0,synced:!!t.ap}))
+ const rems=S.todos.filter(t=>!t.done||t.ap).map(t=>({key:akey('todos',t),list:L_T,title:t.t,due:t.due?t.due+'T'+(t.h||'08:00'):'',done:!!t.done,u:t.u||0,synced:!!t.ap}))
   .concat(S.rem.filter(r=>!r.off||r.ap).map(r=>({key:akey('rem',r),list:L_R,title:r.t,due:r.at,done:!!r.off,u:r.u||0,synced:!!r.ap})));
  const events=S.events.filter(e=>e.date>=f&&e.date<t).map(e=>{const a=evApple(e);return{key:akey('events',e),cal:calOf(e),title:evTitle(e),start:a.start,end:a.end,allDay:a.allDay,loc:a.loc,desc:e.label||'',alarm:a.alarm,u:e.u||0,synced:!reset&&!!e.ap}});
  const ev=tb.filter(t=>t.c==='e').map(t=>t.key);
@@ -729,11 +747,11 @@ function applyBridge(res,o={}){let nr=0,ne=0,dl=0,ch=0;const tb=new Set((S.tomb|
  if(Array.isArray(res.rems)){const M=new Map();S.todos.forEach(x=>M.set(akey('todos',x),['todos',x]));S.rem.forEach(x=>M.set(akey('rem',x),['rem',x]));const seen=new Set();
   for(const a of res.rems){seen.add(a.key);const m=M.get(a.key);
    if(!m){if(a.done||tb.has(a.key))continue;
-    if(a.due&&!/T08:00$/.test(a.due)&&!/T00:00$/.test(a.due))S.rem.push({id:nid(),k:a.key,t:a.title,at:a.due||dkey()+'T09:00',rep:'',off:false,ap:true,u:a.mod});
-    else S.todos.push({id:nid(),k:a.key,t:a.title,mat:'',due:a.due?a.due.slice(0,10):'',prio:'normale',done:false,ap:true,u:a.mod});nr++;continue}
+    const hh=a.due&&!/T08:00$/.test(a.due)&&!/T00:00$/.test(a.due)?a.due.slice(11,16):'';
+    S.todos.push({id:nid(),k:a.key,t:a.title,mat:'',due:a.due?a.due.slice(0,10):'',h:hh,rep:'',prio:'normale',done:false,ap:true,u:a.mod});nr++;continue}
    const[kind,x]=m;if(!x.ap||x.k!==a.key)ch++;x.k=a.key;x.ap=true;
    if(a.mod>(x.u||0)){const before=JSON.stringify(x);
-    if(kind==='todos'){x.t=a.title;if(a.due)x.due=a.due.slice(0,10);if(a.done!==!!x.done){x.done=a.done;x.doneAt=a.done?dkey():null}}else{x.t=a.title;if(a.due)x.at=a.due;x.off=a.done}
+    if(kind==='todos'){x.t=a.title;if(a.due){x.due=a.due.slice(0,10);const hh=a.due.slice(11,16);if(hh&&hh!=='08:00'&&hh!=='00:00')x.h=hh;else if(hh==='08:00'&&x.h)x.h=''}if(a.done!==!!x.done){x.done=a.done;x.doneAt=a.done?dkey():null}}else{x.t=a.title;if(a.due)x.at=a.due;x.off=a.done}
     x.u=a.mod;if(JSON.stringify(x)!==before)ch++}}
   for(const[key,[kind,x]]of M)if(x.ap&&!seen.has(key)){S[kind]=S[kind].filter(y=>y!==x);dl++}}
  if(Array.isArray(res.events)){const f=from30(),M=new Map();S.events.forEach(x=>M.set(akey('events',x),x));const seen=new Set();
@@ -810,7 +828,9 @@ const find=(k,id)=>S[k].find(x=>x.id===id);
 function tomb(k,x){if(x&&x.ap&&k!=='goals'&&k!=='grades'&&k!=='errs'&&k!=='week'){S.tomb=S.tomb||[];S.tomb.push({c:k==='events'?'e':'r',key:akey(k,x)})}}
 function del(k,id){const i=S[k].findIndex(x=>x.id===id);if(i<0)return;const it=S[k].splice(i,1)[0];tomb(k,it);undo={k,i,it};save();toast('Supprimé.',true)}
 const A={
- 'todo-toggle':id=>{const t=find('todos',id);if(!t)return;t.done=!t.done;t.doneAt=t.done?dkey():null;t.u=Date.now();save()},
+ 'todo-toggle':id=>{const t=find('todos',id);if(!t)return;
+  if(t.rep&&!t.done){const st=t.rep==='day'?1:7,k=dkey();let d=new Date((t.due&&t.due>k?t.due:k)+'T12:00');d.setDate(d.getDate()+st);t.due=dkey(d);t.fired='';t.u=Date.now();save();toast('Prochaine fois : '+fdate(t.due)+'.');return}
+  t.done=!t.done;t.doneAt=t.done?dkey():null;t.u=Date.now();save()},
  'todo-del':id=>del('todos',id),
  'todo-edit':(id,el)=>{const t=find('todos',id);if(!t||el.querySelector('input'))return;const i=document.createElement('input');i.value=t.t;i.setAttribute('aria-label','Modifier la tâche');el.replaceChildren(i);i.focus();
   let done=false;const fin=ok=>{if(done)return;done=true;const v=i.value.trim();if(ok&&v&&v!==t.t){t.t=v;t.u=Date.now();save()}else render()};
@@ -865,8 +885,8 @@ const F={
  'f-ntcode':d=>{notesGet('plus',{answer:String(d.get('code')||'').trim()})},
  'f-sb':d=>sbAuth(String(d.get('email')).trim(),String(d.get('pw')),d.get('go')==='up'),
  'f-pset':d=>{setDur('work',d.get('work'));setDur('brk',d.get('brk'));toast('Durées enregistrées.')},
- 'f-quick':d=>{S.todos.push({id:nid(),t:d.get('t').trim(),mat:d.get('mat')||'',due:dkey(),prio:'normale',done:false,u:Date.now()});save();setTimeout(()=>$('#f-quick input')?.focus(),0)},
- 'f-todo':d=>{S.todos.push({id:nid(),t:d.get('t').trim(),mat:d.get('mat'),due:d.get('due')||'',prio:d.get('prio'),done:false,u:Date.now()});save();toast('Tâche ajoutée.')},
+ 'f-quick':d=>{S.todos.push({id:nid(),t:d.get('t').trim(),mat:d.get('mat')||'',due:d.get('due')||dkey(),h:d.get('h')||'',rep:'',prio:'normale',done:false,u:Date.now()});save();setTimeout(()=>$('#f-quick input')?.focus(),0)},
+ 'f-todo':d=>{const due=d.get('due')||(d.get('h')||d.get('rep')?dkey():'');S.todos.push({id:nid(),t:d.get('t').trim(),mat:d.get('mat'),due,h:d.get('h')||'',rep:d.get('rep')||'',prio:d.get('prio'),done:false,u:Date.now()});save();toast('Tâche ajoutée.')},
  'f-goal':d=>{S.goals.unshift({id:nid(),t:d.get('t').trim(),hz:d.get('hz'),due:d.get('due')||'',steps:[]});save()},
  'f-rem':d=>{S.rem.push({id:nid(),t:d.get('t').trim(),at:d.get('d')+'T'+d.get('h'),rep:d.get('rep')||'',off:false,u:Date.now()});save();toast('Rappel ajouté : '+fwhen(d.get('d')+'T'+d.get('h')))},
  'f-ev':d=>{calDirty=true;S.events.push({id:nid(),date:d.get('date'),h:d.get('h')||'',type:d.get('type'),mat:d.get('mat'),label:d.get('label').trim(),u:Date.now()});save();toast('Ajouté au planning.')},

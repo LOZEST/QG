@@ -172,6 +172,29 @@ def ed_disciplines(j):
     return m
 
 
+def ed_struct(j):
+    """Coefficients d'École Directe : matières (coef), sous-matières écrit / oral (coef), et périodes."""
+    periods, subjects, seen = [], [], {}
+    for p in (j.get('data') or {}).get('periodes') or []:
+        periods.append({'code': p.get('codePeriode') or p.get('idPeriode') or '', 'name': p.get('periode') or '',
+                        'start': (p.get('dateDebut') or '')[:10], 'end': (p.get('dateFin') or '')[:10],
+                        'annual': bool(p.get('annuel')) or str(p.get('codePeriode') or '').endswith('999')})
+        for d in (p.get('ensembleMatieres') or {}).get('disciplines') or []:
+            code = d.get('codeMatiere')
+            if not code or d.get('groupeMatiere'):
+                continue
+            if d.get('sousMatiere') or d.get('codeSousMatiere'):
+                parent = seen.get(code)
+                if parent is not None:
+                    nm = (d.get('discipline') or d.get('codeSousMatiere') or '').strip()
+                    if not any(x['name'] == nm for x in parent['parts']):
+                        parent['parts'].append({'code': d.get('codeSousMatiere') or '', 'name': nm, 'coef': num(d.get('coef')) or 0})
+            elif code not in seen:
+                seen[code] = {'code': code, 'name': (d.get('discipline') or code).strip(), 'coef': num(d.get('coef')) or 0, 'parts': []}
+                subjects.append(seen[code])
+    return {'periods': periods, 'subjects': subjects}
+
+
 def ed_grades(j):
     out, disc = [], ed_disciplines(j)
     for n in (j.get('data') or {}).get('notes') or []:
@@ -255,7 +278,7 @@ def run_ed(body, store):
     if j.get('code') != 200:
         raise Stop({'err': ED_ERR.get(j.get('code'), f'Notes indisponibles (code {j.get("code")}).')})
     st['token'] = tok
-    res = {'ok': True, 'src': 'ed', 'grades': ed_grades(j), 'at': int(time.time() * 1000)}
+    res = {'ok': True, 'src': 'ed', 'grades': ed_grades(j), 'struct': ed_struct(j), 'at': int(time.time() * 1000)}
     if body.get('debug'):
         notes = (j.get('data') or {}).get('notes') or []
         res['debug'] = {'note_keys': sorted({k for n in notes for k in n}),

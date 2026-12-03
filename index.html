@@ -83,6 +83,7 @@ td input[type=checkbox]{width:16px;height:16px;min-height:0;accent-color:var(--i
 .later{margin-top:22px}.later h3{display:flex;justify-content:space-between}.later h3 span{font-weight:400}.later .row{padding:7px 0}.later .tx{color:var(--mute);font-size:15px}.later .chk{width:15px;height:15px;margin-top:4px;opacity:.6}.later .when{width:6.6em;font-size:13px}.later .link{display:inline-block;margin-top:8px}
 .list .grp{list-style:none;padding:18px 0 0}.list .grp:first-child{padding-top:6px}.list .grp h3{margin:0}
 .quick input[type=date],.quick input[type=time]{flex:0 0 auto;width:auto;color:var(--mute);font-size:14px}
+.mrow+.sub{margin:-4px 0 8px}
 .when{flex:none;width:7.6em;font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums;padding-top:1px}
 .filters{display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-bottom:4px}.filters input{flex:1 1 160px;width:auto}
 .seg{display:flex;gap:14px}
@@ -228,7 +229,7 @@ S=S&&S.set?norm(S):norm(sample());
 /* ---------- sauvegarde : base de l'artefact, sinon cet appareil ---------- */
 let ref=null,wTimer=null,writing=false,dirty=false,pend=false,ready=false;
 const setSync=t=>{$('#sync').textContent=t};
-function save(o){S.savedAt=Date.now();if(!(o&&o.noAgent))S.virgin=false;if(typeof sbPush==='function')sbPush();try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}autoSync();if(!(o&&o.noAgent)&&typeof agentSoon==='function')agentSoon();
+function save(o){S.savedAt=Date.now();avgShare();if(!(o&&o.noAgent))S.virgin=false;if(typeof sbPush==='function')sbPush();try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}autoSync();if(!(o&&o.noAgent)&&typeof agentSoon==='function')agentSoon();
  if(ref){pend=true;clearTimeout(wTimer);wTimer=setTimeout(flush,700)}
  render();trayLater()}
 async function flush(){wTimer=null;if(!ref){pend=false;return}if(writing){dirty=true;return}writing=true;
@@ -473,8 +474,45 @@ function parsePlus(pages){const out=[],seen=new Set();
     const v=parseFloat(g[1].replace(',','.')),mx=g[2]?+g[2]:20;if(!(mx>0)||v>mx)continue;const k='plus~'+[date,cur,v,mx].join('|');if(seen.has(k))continue;seen.add(k);
     out.push({k,mat:cur,v,max:mx,coef:1,type:'Colle',date:date||dkey(),label:p.title||'+PLUS',on:true})}}}
  return out}
-function addGrades(L){for(const g of L)S.grades.push({id:nid(),k:g.k,mat:g.mat,v:g.v,max:g.max,coef:g.coef,type:g.type,date:g.date||dkey(),label:g.label||''})}
+function addGrades(L){for(const g of L)S.grades.push({id:nid(),k:g.k,mat:g.mat,v:g.v,max:g.max,coef:g.coef,type:g.type,date:g.date||dkey(),label:g.label||'',part:g.part||''})}
+/* met à jour une note déjà importée si elle a été corrigée à la source */
+function updGrades(L){let n=0;const by=new Map(S.grades.filter(g=>g.k).map(g=>[g.k,g]));for(const r of L){const g=by.get(r.k);if(!g)continue;for(const f of['v','max','coef']){if(r[f]!=null&&+r[f]!==+g[f]){g[f]=r[f];n++}}if(r.part&&!g.part)g.part=r.part}return n}
 const SRC={ed:'École Directe',plus:'+PLUS'};
+/* Coefficients de la prépa (TSI 1) : remplacés par ceux d'École Directe dès la première récupération */
+const DEFSTRUCT={subjects:[{name:'Mathématiques',mat:'Maths',coef:20,ecrit:14,oral:6},{name:'Physique-chimie',mat:'Physique',coef:20,ecrit:14,oral:6},
+ {name:'Informatique',mat:'Info',coef:4,ecrit:0,oral:0},{name:'Sciences de l’ingénieur',mat:'SI',coef:20,ecrit:14,oral:6},
+ {name:'Français-philo',mat:'Français',coef:11,ecrit:8,oral:3},{name:'Anglais',mat:'Anglais',coef:11,ecrit:6,oral:5}],periods:[]};
+const nrm=x=>String(x||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+function edStructOf(st){if(!st||!Array.isArray(st.subjects)||!st.subjects.length)return null;
+ const subjects=st.subjects.map(x=>{const pc=r=>{const p=(x.parts||[]).find(p=>r.test(nrm(p.name)));return p?+p.coef||0:0};
+  return{name:x.name,mat:mapMat(x.name),coef:+x.coef||0,ecrit:pc(/ecrit/),oral:pc(/oral/)}}).filter(x=>x.coef>0);
+ return{subjects,periods:(st.periods||[]).filter(p=>p.start&&p.end)}}
+const struct=()=>S.set.edStruct&&S.set.edStruct.subjects&&S.set.edStruct.subjects.length?S.set.edStruct:DEFSTRUCT;
+/* matière d'une note → matière École Directe (ex. Chimie → Physique-chimie) */
+function subjFor(mat,st){const m=nrm(mat);return st.subjects.find(x=>x.mat===mat)||st.subjects.find(x=>m&&nrm(x.name).includes(m))||st.subjects.find(x=>m==='chimie'&&/chimi/.test(nrm(x.name)))||null}
+const isEdOral=g=>/^ed:/.test(g.k||'')&&(g.part==='oral'||/(^|·\s*)oral$/i.test(g.label||''));
+const isOral=g=>!/^ed:/.test(g.k||'')&&g.type==='Colle';
+function curPeriod(st){const k=dkey(),P=st.periods||[];return P.find(p=>!p.annual&&p.start<=k&&k<=p.end)||P.find(p=>p.annual)||null}
+let ntPer=null;
+/* Moyennes comme École Directe : écrit (coef de chaque note) et oral (chaque khôlle coef 1), pondérés par matière, puis par les coefs des matières */
+function avgCalc(perCode){const st=struct(),pers=st.periods||[];
+ const per=perCode==='all'?null:(pers.find(p=>p.code===perCode)||curPeriod(st));
+ const inP=g=>!per||!g.date||(g.date>=per.start&&g.date<=per.end);
+ const rows=new Map();let used=0;
+ for(const g of S.grades){if(g.ns||isEdOral(g)||!inP(g))continue;const n=+g.v/+g.max*20;if(isNaN(n))continue;
+  const sb=subjFor(g.mat,st),key=sb?sb.name:g.mat;
+  const r=rows.get(key)||{name:sb?sb.name:g.mat,mat:sb?sb.mat:g.mat,coef:sb?sb.coef:0,ce:sb?sb.ecrit:0,co:sb?sb.oral:0,we:0,ce2:0,wo:0,no:0,ne:0};
+  if(isOral(g)){r.wo+=n;r.no++}else{const c=+g.coef;const cc=isNaN(c)?1:c;r.we+=n*cc;r.ce2+=cc;r.ne++}
+  rows.set(key,r);used++}
+ const subj=[...rows.values()].map(r=>{const e=r.ce2?r.we/r.ce2:null,o=r.no?r.wo/r.no:null;let avg=null;
+   if(r.ce||r.co){let w=0,c=0;if(e!=null){w+=e*(r.ce||0);c+=r.ce||0}if(o!=null){w+=o*(r.co||0);c+=r.co||0}
+    if(c)avg=w/c;else{const all=(r.we+r.wo),cnt=r.ce2+r.no;avg=cnt?all/cnt:null}}
+   else{const cnt=r.ce2+r.no;avg=cnt?(r.we+r.wo)/cnt:null}
+   return{name:r.name,mat:r.mat,coef:r.coef,ecrit:e,oral:o,ne:r.ne,no:r.no,ce:r.ce,co:r.co,avg}}).filter(x=>x.avg!=null);
+ const order=st.subjects.map(x=>x.name);subj.sort((a,b)=>{const i=order.indexOf(a.name),j=order.indexOf(b.name);return(i<0?99:i)-(j<0?99:j)});
+ let w=0,c=0;for(const x of subj){if(x.coef>0){w+=x.avg*x.coef;c+=x.coef}}
+ return{gen:c?w/c:null,subj,per,n:used}}
+function avgShare(){try{const a=avgCalc(null);S.avg={gen:a.gen,per:a.per?a.per.name:'',subj:a.subj.map(x=>({mat:x.mat,name:x.name,avg:x.avg,coef:x.coef,n:x.ne+x.no})),at:Date.now()}}catch(e){}}
 async function notesGet(src,extra,quiet){if(nt.busy)return;nt.busy=src;nt.msg='';if(!quiet)render();let j;ntTried=Date.now();
  try{const r=await fetch(AGENT+'/notes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({src,...(extra||{})})});j=await r.json()}
  catch(e){j={err:'QG Sync ne répond pas : il doit tourner sur ton Mac.'}}
@@ -484,20 +522,29 @@ async function notesGet(src,extra,quiet){if(nt.busy)return;nt.busy=src;nt.msg=''
  else if(j.ok&&src==='ed'){const fix=new Map((j.grades||[]).map(g=>[g.k,g]));let nFix=0;
   for(const g of S.grades){const r=g.k&&fix.get(g.k);if(r&&/^([ée]crit|oral)$/i.test(g.mat||'')){g.mat=mapMat(r.mat);g.label=r.label||g.label;nFix++}}
   if(nFix)toast(nFix+(nFix>1?' notes d’École Directe remises':' note d’École Directe remise')+' dans la bonne matière.');
-  const L=(j.grades||[]).filter(g=>!hasK(g.k)).map(g=>({...g,mat:mapMat(g.mat),type:mapType(g.type),on:!g.ns}));S.set.notesAt=Date.now();
+  const es=edStructOf(j.struct);if(es)S.set.edStruct=es;
+  const oralK=new Set((j.grades||[]).filter(g=>g.part==='oral').map(g=>g.k)),nOr=S.grades.filter(g=>oralK.has(g.k)||isEdOral(g)).length;
+  if(nOr){S.grades=S.grades.filter(g=>!(oralK.has(g.k)||isEdOral(g)));toast(nOr+(nOr>1?' notes d’oral d’École Directe retirées':' note d’oral d’École Directe retirée')+' : les khôlles viennent de +PLUS.')}
+  const W=(j.grades||[]).filter(g=>g.part!=='oral'),nUp=updGrades(W);
+  const L=W.filter(g=>!hasK(g.k)).map(g=>({...g,mat:mapMat(g.mat),type:mapType(g.type),on:!g.ns}));S.set.notesAt=Date.now();
   if(quiet){const add=L.filter(g=>g.on);addGrades(add);skipK(L.filter(g=>!g.on));if(add.length)toast(add.length+(add.length>1?' nouvelles notes':' nouvelle note')+' d’École Directe.')}
   else{nt.prev=L;nt.pages=[];nt.msg=L.length?'':'Aucune nouvelle note sur École Directe.'}save()}
- else if(j.ok&&src==='plus'){const old=g=>g.k&&/^plus:.*\|/.test(g.k),nOld=S.grades.filter(old).length;if(nOld){S.grades=S.grades.filter(g=>!old(g));save();toast(nOld+' note'+(nOld>1?'s':'')+' +PLUS mal lue'+(nOld>1?'s':'')+' supprimée'+(nOld>1?'s':'')+'.')}S.set.ntSkip=(S.set.ntSkip||[]).filter(k=>!/^plus:.*\|/.test(k));nt.pages=j.pages||[];nt.prev=(j.grades&&j.grades.length?j.grades.map(g=>({...g,mat:mapMat(g.mat),type:'Colle',date:g.date||dkey(),on:true})):parsePlus(nt.pages)).filter(g=>!hasK(g.k));
+ else if(j.ok&&src==='plus'){const old=g=>g.k&&/^plus:.*\|/.test(g.k),nOld=S.grades.filter(old).length;if(nOld){S.grades=S.grades.filter(g=>!old(g));save();toast(nOld+' note'+(nOld>1?'s':'')+' +PLUS mal lue'+(nOld>1?'s':'')+' supprimée'+(nOld>1?'s':'')+'.')}S.set.ntSkip=(S.set.ntSkip||[]).filter(k=>!/^plus:.*\|/.test(k));nt.pages=j.pages||[];S.set.plusAt=Date.now();
+  const PL=(j.grades&&j.grades.length?j.grades.map(g=>({...g,mat:mapMat(g.mat),type:'Colle',coef:1,part:'oral',date:g.date||dkey(),on:true})):parsePlus(nt.pages).map(g=>({...g,coef:1,part:'oral'})));
+  updGrades(PL);nt.prev=PL.filter(g=>!hasK(g.k));
+  if(quiet){const add=nt.prev;addGrades(add);nt.prev=[];save();if(add.length)toast(add.length+(add.length>1?' nouvelles notes de khôlle':' nouvelle note de khôlle')+' (+PLUS).');render();return}
   nt.msg=nt.prev.length?'':`Connecté à +PLUS (${nt.pages.length} page${nt.pages.length>1?'s':''} lue${nt.pages.length>1?'s':''}), mais aucune nouvelle note reconnue. Regarde « Pages lues » ci-dessous.`}
  render()}
-function notesAuto(){if(S.set.autoNotes&&agentV>=4&&!nt.busy&&!nt.need&&document.visibilityState==='visible'&&Date.now()-(S.set.notesAt||0)>20*36e5&&Date.now()-ntTried>36e5)notesGet('ed',{},true)}
+function notesAuto(){if(S.set.autoNotes===false||agentV<4||nt.busy||nt.need||document.visibilityState!=='visible'||Date.now()-ntTried<30*6e4)return;
+ const old=t=>Date.now()-(t||0)>3*36e5;
+ (async()=>{if(old(S.set.notesAt))await notesGet('ed',{},true);if(!nt.need&&old(S.set.plusAt))await notesGet('plus',{},true)})()}
 function notesBlock(){let h='<section class="nauto"><h3>Récupérer automatiquement</h3>';
  if(!isGH())h+='<p class="small">Disponible sur ton site GitHub ou sur localhost:47800, avec QG Sync sur ton Mac.</p>';
  else if(!agentOK)h+=`<p class="small">Il faut QG Sync qui tourne sur ton Mac (voir Réglages). Depuis le téléphone, les notes récupérées par le Mac arrivent toutes seules.${location.port!=='47800'?' Si QG Sync est déjà installé, ton navigateur bloque sans doute l’accès depuis ce site : ouvre <a href="http://localhost:47800/#notes">localhost:47800</a>.':''}</p>`;
  else if(agentV<4)h+='<p class="small">Mets QG Sync à jour : double-clique sur « Identifiants notes.command » dans le dossier mac du dépôt.</p>';
  else{const b=nt.busy;h+=`<p class="small" style="margin:0 0 10px">Tes identifiants restent dans le trousseau du Mac. Pour les ranger ou les changer : « Identifiants notes.command » dans le dossier mac du dépôt.</p>
   <div class="row2"><button class="btn" data-act="nt-get" data-src="ed"${b?' disabled':''}>${b==='ed'?'Connexion…':'École Directe'}</button><button class="btn ghost" data-act="nt-get" data-src="plus"${b?' disabled':''}>${b==='plus'?'Connexion…':'+PLUS'}</button></div>
-  <label style="flex-direction:row;align-items:center;gap:10px;color:var(--ink);font-size:14px;margin:12px 0 4px;cursor:pointer"><input type="checkbox" id="autoNotes" style="width:18px;height:18px;min-height:0;flex:none;accent-color:var(--ink)"${S.set.autoNotes?' checked':''}> Chaque jour, importer seul les nouvelles notes d’École Directe</label>
+  <label style="flex-direction:row;align-items:center;gap:10px;color:var(--ink);font-size:14px;margin:12px 0 4px;cursor:pointer"><input type="checkbox" id="autoNotes" style="width:18px;height:18px;min-height:0;flex:none;accent-color:var(--ink)"${S.set.autoNotes!==false?' checked':''}> Mettre à jour les notes toutes seules (écrits d’École Directe, khôlles de +PLUS)</label>
   ${S.set.notesAt?`<p class="small">Dernière récupération : ${esc(fwhen(S.set.notesAt))}</p>`:''}`}
  if(nt.msg)h+=`<p class="small">${esc(nt.msg)}</p>`;
  if(nt.need&&nt.need.need==='qcm')h+=`<p><b>${esc(SRC[nt.src])} :</b> ${esc(nt.need.question)}</p><div class="row2">${nt.need.choices.map((c,i)=>`<button class="btn ghost" data-act="nt-ans" data-i="${i}">${esc(c)}</button>`).join('')}</div><p class="small">QG Sync retient ta réponse : la question ne revient normalement plus.</p>`;
@@ -507,10 +554,12 @@ function notesBlock(){let h='<section class="nauto"><h3>Récupérer automatiquem
   <div class="row2"><button class="btn" data-act="nt-import">Importer la sélection</button><button class="btn ghost" data-act="nt-cancel">Annuler</button></div>`;
  if(nt.src==='plus'&&nt.pages.length)h+=`<details><summary>Pages lues sur +PLUS (${nt.pages.length})</summary>${nt.pages.map(p=>`<p class="small"><b>${esc(p.title||'Sans titre')}</b> · ${esc(p.url)}</p>`).join('')}</details>`;
  return h+'</section>'}
-V.notes=()=>{const by={};let tw=0,tc=0;for(const g of S.grades){const n=g.v/g.max*20,c=+g.coef||0;(by[g.mat]=by[g.mat]||{w:0,c:0,n:0});by[g.mat].w+=n*c;by[g.mat].c+=c;by[g.mat].n++;tw+=n*c;tc+=c}
- const mats=Object.keys(by).sort();const all=tc?tw/tc:null;
- return`<h1>Notes</h1><div class="avg"><h3>Moyenne générale</h3><span class="huge">${fmtN(all)}</span> <span class="small">/20 · ${S.grades.length} note${S.grades.length>1?'s':''}</span></div>${targetsBlock()}
- <div class="cols"><section><h3>Par matière</h3>${mats.map(m=>{const a=by[m].c?by[m].w/by[m].c:0;return`<div class="mrow"><span>${chip(m)}</span><div class="bar"><i style="width:${Math.min(100,a*5)}%"></i></div><b>${fmtN(a)}</b></div>`}).join('')||empty('Aucune note.')}</section>
+V.notes=()=>{const st=struct(),a=avgCalc(ntPer),pers=st.periods||[],cur=a.per?a.per.code:'all',fx=n=>n==null?'—':fmtN(n);
+ const perSel=pers.length?`<select id="ntPer" aria-label="Période" style="width:auto;font-size:14px;color:var(--mute)">${pers.map(p=>`<option value="${esc(p.code)}"${p.code===cur?' selected':''}>${esc(p.name)}</option>`).join('')}${pers.some(p=>p.annual)?'':`<option value="all"${cur==='all'?' selected':''}>Toute l’année</option>`}</select>`:'';
+ return`<h1>Notes</h1><div class="avg"><h3 style="display:flex;justify-content:space-between;align-items:center;gap:12px">Moyenne générale ${perSel}</h3><span class="huge">${fmtN(a.gen)}</span> <span class="small">/20 · ${a.n} note${a.n>1?'s':''}</span>
+ <p class="small" style="margin:4px 0 0">Écrits d’École Directe et khôlles de +PLUS (coef 1 chacune), avec les coefficients ${S.set.edStruct?'d’École Directe':'de la prépa'}.</p></div>${targetsBlock()}
+ <div class="cols"><section><h3>Par matière</h3>${a.subj.map(x=>`<div class="mrow"><span style="white-space:nowrap">${chip(x.mat)}<span class="small" style="margin-left:6px">coef ${esc(String(x.coef).replace('.',','))}</span></span><div class="bar"><i style="width:${Math.min(100,x.avg*5)}%"></i></div><b>${fmtN(x.avg)}</b></div>
+  ${x.ce||x.co?`<p class="small sub">Écrit ${fx(x.ecrit)}${x.ne?` (${x.ne})`:''} · Oral ${fx(x.oral)}${x.no?` (${x.no})`:''}</p>`:''}`).join('')||empty('Aucune note.')}</section>
  <form id="f-grade" class="form"><label>Matière<select name="mat">${subjOpts()}</select></label><label>Note<input name="v" type="number" step="0.25" min="0" required inputmode="decimal"></label>
  <label>Sur<input name="max" type="number" value="20" min="1" step="any"></label><label>Coef<input name="coef" type="number" value="1" min="0" step="0.5"></label>
  <label>Type<select name="type"><option>DS</option><option>Colle</option><option>DM</option><option>Concours blanc</option><option>Interro</option></select></label><label>Date<input type="date" name="date" value="${dkey()}"></label><button class="btn">Ajouter</button></form></div>
@@ -876,7 +925,7 @@ const A={
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const f=A[b.dataset.act];if(!f)return;
  if(b.tagName!=='INPUT')e.preventDefault();f(b.closest('[data-id]')?.dataset.id,b,e)});
-document.addEventListener('change',e=>{const t=e.target;if(t.id==='autoApple'){S.set.autoApple=t.checked;save();if(t.checked)syncApple({},true);return}if(t.classList.contains('p-custom')){setDur(t.dataset.k,t.value);return}if(t.id==='ef'){ef=t.value;$('#elist').innerHTML=eList();return}if(t.classList.contains('ed-on')){edPrev[+t.dataset.i].on=t.checked;return}if(t.classList.contains('nt-on')){nt.prev[+t.dataset.i].on=t.checked;return}if(t.classList.contains('nt-mat')){nt.prev[+t.dataset.i].mat=t.value;return}if(t.id==='autoNotes'){S.set.autoNotes=t.checked;save();if(t.checked){S.set.notesAt=0;notesAuto()}return}if(t.classList.contains('ed-mat')){edPrev[+t.dataset.i].mat=t.value;return}if(e.target.classList.contains('p-mat')){P.mat=e.target.value;$$('.p-mat').forEach(s=>s.value=P.mat);trayLater()}});
+document.addEventListener('change',e=>{const t=e.target;if(t.id==='autoApple'){S.set.autoApple=t.checked;save();if(t.checked)syncApple({},true);return}if(t.classList.contains('p-custom')){setDur(t.dataset.k,t.value);return}if(t.id==='ef'){ef=t.value;$('#elist').innerHTML=eList();return}if(t.classList.contains('ed-on')){edPrev[+t.dataset.i].on=t.checked;return}if(t.classList.contains('nt-on')){nt.prev[+t.dataset.i].on=t.checked;return}if(t.classList.contains('nt-mat')){nt.prev[+t.dataset.i].mat=t.value;return}if(t.id==='autoNotes'){S.set.autoNotes=t.checked;save();if(t.checked){S.set.notesAt=0;notesAuto()}return}if(t.classList.contains('ed-mat')){edPrev[+t.dataset.i].mat=t.value;return}if(t.id==='ntPer'){ntPer=t.value;render();return}if(e.target.classList.contains('p-mat')){P.mat=e.target.value;$$('.p-mat').forEach(s=>s.value=P.mat);trayLater()}});
 document.addEventListener('input',e=>{if(e.target.id==='tq'){tq=e.target.value;$('#tlist').innerHTML=tList()}if(e.target.id==='eq'){eq=e.target.value;$('#elist').innerHTML=eList()}});
 const F={
  'f-groups':d=>setGroups(d.get('kg'),d.get('cg')),

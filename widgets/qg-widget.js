@@ -199,7 +199,12 @@ function derive(S) {
     const b = by[g.mat] = by[g.mat] || { w: 0, c: 0, n: 0 };
     b.w += n * c; b.c += c; b.n++; tw += n * c; tc += c;
   }
-  const subj = Object.entries(by).map(([m, b]) => [m, b.c ? b.w / b.c : null, b.n]).sort((a, b) => b[2] - a[2]);
+  let subj = Object.entries(by).map(([m, b]) => [m, b.c ? b.w / b.c : null, b.n]).sort((a, b) => b[2] - a[2]);
+  // Moyennes calculées par le site (coefficients d'École Directe, écrit / oral) : on les reprend telles quelles.
+  if (S.avg && Array.isArray(S.avg.subj) && S.avg.subj.length) {
+    subj = S.avg.subj.map(x => [x.mat, x.avg, x.n]);
+    tw = S.avg.gen == null ? 0 : S.avg.gen; tc = S.avg.gen == null ? 0 : 1;
+  }
   const errs = (S.errs || []).filter(e => !e.ok);
   const errsDue = errs.filter(e => e.next <= today);
   const goals = (S.goals || []).map(g => ({ ...g, pct: (g.steps || []).length ? g.steps.filter(s => s.d).length / g.steps.length : 0 }));

@@ -11,7 +11,7 @@ import WidgetKit
 enum QGConfig {
     static let supabaseURL = URL(string: "https://wspfnbihagzlwpzefpfi.supabase.co")!
     static let anonKey = "sb_publishable_w1HqdI560J5vXiCb3M7gOw_hG8AEqDG"
-    static let siteURL = URL(string: "https://github.com")! // remplace par l'adresse de ton site si tu veux un lien direct
+    static let siteURL = URL(string: "https://lozest.github.io/QG/")!
 }
 
 // MARK: - Stockage partagé app ⇄ widgets (App Group)

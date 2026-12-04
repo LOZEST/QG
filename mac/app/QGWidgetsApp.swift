@@ -8,7 +8,7 @@ import WebKit
 import WidgetKit
 
 // 👉 Mets ici l'adresse de ton site (celle que tu ouvres dans Safari).
-let QG_SITE_URL = URL(string: "https://TON-PSEUDO.github.io/QG/")!
+let QG_SITE_URL = URL(string: "https://lozest.github.io/QG/")!
 
 @main
 struct QGPrepaApp: App {
@@ -44,6 +44,10 @@ struct SiteView: NSViewRepresentable {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()          // garde ta connexion et tes données locales
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
+        // QG Sync (127.0.0.1:47800) : la page en https ne peut pas l'appeler directement dans l'app,
+        // on fait passer ces requêtes par le code natif.
+        config.userContentController.addScriptMessageHandler(AgentBridge(), contentWorld: .page, name: "qgAgent")
+        config.userContentController.addUserScript(WKUserScript(source: AgentBridge.script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = context.coordinator
         web.uiDelegate = context.coordinator
@@ -137,6 +141,49 @@ struct SiteView: NSViewRepresentable {
     }
 }
 
+// MARK: - Pont vers QG Sync (notes École Directe / +PLUS, Calendrier, Rappels, Anki)
+
+final class AgentBridge: NSObject, WKScriptMessageHandlerWithReply {
+    /// Remplace fetch() pour les adresses de QG Sync : la requête part du code natif.
+    static let script = """
+    (() => {
+      if (!window.webkit || !window.webkit.messageHandlers || !window.webkit.messageHandlers.qgAgent) return;
+      const real = window.fetch.bind(window);
+      window.fetch = async (input, init = {}) => {
+        const url = typeof input === 'string' ? input : (input && input.url) || '';
+        if (!/^http:\\/\\/(127\\.0\\.0\\.1|localhost):47800\\//.test(url)) return real(input, init);
+        let body = init.body == null ? null : String(init.body);
+        const r = await window.webkit.messageHandlers.qgAgent.postMessage({ url, method: init.method || 'GET', body });
+        if (!r || r.status === 0) throw new TypeError('QG Sync injoignable');
+        return new Response(r.body, { status: r.status, headers: { 'Content-Type': r.type || 'application/json' } });
+      };
+    })();
+    """
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        guard let d = message.body as? [String: Any], let s = d["url"] as? String,
+              var comps = URLComponents(string: s),
+              comps.host == "127.0.0.1" || comps.host == "localhost", comps.port == 47800 else {
+            replyHandler(["status": 0, "body": ""], nil); return
+        }
+        comps.host = "127.0.0.1"
+        var req = URLRequest(url: comps.url!, timeoutInterval: 120)
+        req.httpMethod = (d["method"] as? String) ?? "GET"
+        if let b = d["body"] as? String {
+            req.httpBody = b.data(using: .utf8)
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        URLSession.shared.dataTask(with: req) { data, resp, _ in
+            let http = resp as? HTTPURLResponse
+            let out: [String: Any] = ["status": http?.statusCode ?? 0,
+                                      "body": data.flatMap { String(data: $0, encoding: .utf8) } ?? "",
+                                      "type": http?.value(forHTTPHeaderField: "Content-Type") ?? "application/json"]
+            DispatchQueue.main.async { replyHandler(out, nil) }
+        }.resume()
+    }
+}
+
 // MARK: - Réglages : connexion des widgets (⌘,)
 
 struct WidgetLoginView: View {
@@ -222,3 +269,4 @@ struct WidgetLoginView: View {
         }
     }
 }
+

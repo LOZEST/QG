@@ -474,9 +474,9 @@ function parsePlus(pages){const out=[],seen=new Set();
     const v=parseFloat(g[1].replace(',','.')),mx=g[2]?+g[2]:20;if(!(mx>0)||v>mx)continue;const k='plus~'+[date,cur,v,mx].join('|');if(seen.has(k))continue;seen.add(k);
     out.push({k,mat:cur,v,max:mx,coef:1,type:'Colle',date:date||dkey(),label:p.title||'+PLUS',on:true})}}}
  return out}
-function addGrades(L){for(const g of L)S.grades.push({id:nid(),k:g.k,mat:g.mat,v:g.v,max:g.max,coef:g.coef,type:g.type,date:g.date||dkey(),label:g.label||'',part:g.part||''})}
+function addGrades(L){for(const g of L)S.grades.push({id:nid(),k:g.k,mat:g.mat,v:g.v,max:g.max,coef:g.coef,type:g.type,date:g.date||dkey(),label:g.label||'',part:g.part||'',u:Date.now()})}
 /* met à jour une note déjà importée si elle a été corrigée à la source */
-function updGrades(L){let n=0;const by=new Map(S.grades.filter(g=>g.k).map(g=>[g.k,g]));for(const r of L){const g=by.get(r.k);if(!g)continue;for(const f of['v','max','coef']){if(r[f]!=null&&+r[f]!==+g[f]){g[f]=r[f];n++}}if(r.part&&!g.part)g.part=r.part}return n}
+function updGrades(L){let n=0;const by=new Map(S.grades.filter(g=>g.k).map(g=>[g.k,g]));for(const r of L){const g=by.get(r.k);if(!g)continue;for(const f of['v','max','coef']){if(r[f]!=null&&+r[f]!==+g[f]){g[f]=r[f];g.u=Date.now();n++}}if(r.part&&!g.part)g.part=r.part}return n}
 const SRC={ed:'École Directe',plus:'+PLUS'};
 /* Coefficients de la prépa (TSI 1) : remplacés par ceux d'École Directe dès la première récupération */
 const DEFSTRUCT={subjects:[{name:'Mathématiques',mat:'Maths',coef:20,ecrit:14,oral:6},{name:'Physique-chimie',mat:'Physique',coef:20,ecrit:14,oral:6},
@@ -524,12 +524,12 @@ async function notesGet(src,extra,quiet){if(nt.busy)return;nt.busy=src;nt.msg=''
   if(nFix)toast(nFix+(nFix>1?' notes d’École Directe remises':' note d’École Directe remise')+' dans la bonne matière.');
   const es=edStructOf(j.struct);if(es)S.set.edStruct=es;
   const oralK=new Set((j.grades||[]).filter(g=>g.part==='oral').map(g=>g.k)),nOr=S.grades.filter(g=>oralK.has(g.k)||isEdOral(g)).length;
-  if(nOr){S.grades=S.grades.filter(g=>!(oralK.has(g.k)||isEdOral(g)));toast(nOr+(nOr>1?' notes d’oral d’École Directe retirées':' note d’oral d’École Directe retirée')+' : les khôlles viennent de +PLUS.')}
+  if(nOr){S.grades.filter(g=>oralK.has(g.k)||isEdOral(g)).forEach(gone);S.grades=S.grades.filter(g=>!(oralK.has(g.k)||isEdOral(g)));toast(nOr+(nOr>1?' notes d’oral d’École Directe retirées':' note d’oral d’École Directe retirée')+' : les khôlles viennent de +PLUS.')}
   const W=(j.grades||[]).filter(g=>g.part!=='oral'),nUp=updGrades(W);
   const L=W.filter(g=>!hasK(g.k)).map(g=>({...g,mat:mapMat(g.mat),type:mapType(g.type),on:!g.ns}));S.set.notesAt=Date.now();
   if(quiet){const add=L.filter(g=>g.on);addGrades(add);skipK(L.filter(g=>!g.on));if(add.length)toast(add.length+(add.length>1?' nouvelles notes':' nouvelle note')+' d’École Directe.')}
   else{nt.prev=L;nt.pages=[];nt.msg=L.length?'':'Aucune nouvelle note sur École Directe.'}save()}
- else if(j.ok&&src==='plus'){const old=g=>g.k&&/^plus:.*\|/.test(g.k),nOld=S.grades.filter(old).length;if(nOld){S.grades=S.grades.filter(g=>!old(g));save();toast(nOld+' note'+(nOld>1?'s':'')+' +PLUS mal lue'+(nOld>1?'s':'')+' supprimée'+(nOld>1?'s':'')+'.')}S.set.ntSkip=(S.set.ntSkip||[]).filter(k=>!/^plus:.*\|/.test(k));nt.pages=j.pages||[];S.set.plusAt=Date.now();
+ else if(j.ok&&src==='plus'){const old=g=>g.k&&/^plus:.*\|/.test(g.k),nOld=S.grades.filter(old).length;if(nOld){S.grades.filter(old).forEach(gone);S.grades=S.grades.filter(g=>!old(g));save();toast(nOld+' note'+(nOld>1?'s':'')+' +PLUS mal lue'+(nOld>1?'s':'')+' supprimée'+(nOld>1?'s':'')+'.')}S.set.ntSkip=(S.set.ntSkip||[]).filter(k=>!/^plus:.*\|/.test(k));nt.pages=j.pages||[];S.set.plusAt=Date.now();
   const PL=(j.grades&&j.grades.length?j.grades.map(g=>({...g,mat:mapMat(g.mat),type:'Colle',coef:1,part:'oral',date:g.date||dkey(),on:true})):parsePlus(nt.pages).map(g=>({...g,coef:1,part:'oral'})));
   updGrades(PL);nt.prev=PL.filter(g=>!hasK(g.k));
   if(quiet){const add=nt.prev;addGrades(add);nt.prev=[];save();if(add.length)toast(add.length+(add.length>1?' nouvelles notes de khôlle':' nouvelle note de khôlle')+' (+PLUS).');render();return}
@@ -802,13 +802,13 @@ function applyBridge(res,o={}){let nr=0,ne=0,dl=0,ch=0;const tb=new Set((S.tomb|
    if(a.mod>(x.u||0)){const before=JSON.stringify(x);
     if(kind==='todos'){x.t=a.title;if(a.due){x.due=a.due.slice(0,10);const hh=a.due.slice(11,16);if(hh&&hh!=='08:00'&&hh!=='00:00')x.h=hh;else if(hh==='08:00'&&x.h)x.h=''}if(a.done!==!!x.done){x.done=a.done;x.doneAt=a.done?dkey():null}}else{x.t=a.title;if(a.due)x.at=a.due;x.off=a.done}
     x.u=a.mod;if(JSON.stringify(x)!==before)ch++}}
-  for(const[key,[kind,x]]of M)if(x.ap&&!seen.has(key)){S[kind]=S[kind].filter(y=>y!==x);dl++}}
+  for(const[key,[kind,x]]of M)if(x.ap&&!seen.has(key)){gone(x);S[kind]=S[kind].filter(y=>y!==x);dl++}}
  if(Array.isArray(res.events)){const f=from30(),M=new Map();S.events.forEach(x=>M.set(akey('events',x),x));const seen=new Set();
   for(const a of res.events){seen.add(a.key);const x=M.get(a.key);
    if(!x){if(tb.has(a.key))continue;S.events.push(evFromApple(a,{id:nid(),k:a.key}));ne++;continue}
    if(!x.ap||x.k!==a.key)ch++;x.k=a.key;x.ap=true;if(a.mod>(x.u||0)){const b=JSON.stringify([x.date,x.h,x.type,x.mat,x.label]);evFromApple(a,x);if(JSON.stringify([x.date,x.h,x.type,x.mat,x.label])!==b)ch++}}
   if(res.reset){S.calV=CALV;for(const x of S.events)if(!seen.has(akey('events',x)))x.ap=false;ch++}
-  else if(res.from===f&&res.to===to35()){const t=to35();for(const[key,x]of M)if(x.ap&&x.date>=f&&x.date<t&&!seen.has(key)){S.events=S.events.filter(y=>y!==x);dl++}}}
+  else if(res.from===f&&res.to===to35()){const t=to35();for(const[key,x]of M)if(x.ap&&x.date>=f&&x.date<t&&!seen.has(key)){gone(x);S.events=S.events.filter(y=>y!==x);dl++}}}
  const sent=new Set(o.sent||(S.tomb||[]).map(t=>t.key)),tb0=(S.tomb||[]).length;S.tomb=(S.tomb||[]).filter(t=>!sent.has(t.key));S.lastBridge=Date.now();
  if(nr||ne||dl||ch||!o.quiet||S.tomb.length!==tb0)save({noAgent:true});
  const err=(res.err||[])[0],det=`${nr?` · ${nr} nouveau${nr>1?'x':''} rappel${nr>1?'s':''}`:''}${ne?` · ${ne} événement${ne>1?'s':''} ajouté${ne>1?'s':''}`:''}${dl?` · ${dl} supprimé${dl>1?'s':''}`:''}`;
@@ -835,11 +835,15 @@ async function sbStart(){sbMsg='';
  sbSub();setSyncLabel();render();if(typeof agentSoon==='function')agentSoon(500)}
 function sbStop(){if(sbChan){try{sb.removeChannel(sbChan)}catch(e){}sbChan=null}}
 async function sbPush(now){if(!sb||!sbUser||S.owner!==sbUser.id)return;if(!now){clearTimeout(sbPushT);sbPushT=setTimeout(()=>sbPush(true),1000);return}
- if(sbPushing){sbAgain=true;return}sbPushing=true;const snap=JSON.parse(JSON.stringify(S));
+ if(sbPushing){sbAgain=true;return}sbPushing=true;
+ try{const {data:cur}=await sb.from('qg_state').select('data').eq('user_id',sbUser.id).maybeSingle();const rd=cur&&cur.data;
+  if(rd&&rd.savedAt){const mine=JSON.stringify(ARR.map(k=>S[k]));S=norm(mergeState(S,rd));S.owner=sbUser.id;S.savedAt=Date.now();localStore();if(JSON.stringify(ARR.map(k=>S[k]))!==mine){timerPull();render()}}
+ }catch(e){}
+ const snap=JSON.parse(JSON.stringify(S));
  try{const {error}=await sb.from('qg_state').upsert({user_id:sbUser.id,data:snap,device:DEV,updated_at:new Date().toISOString()});if(error)throw error;sbMsg=''}
  catch(e){sbMsg='Non synchronisé : '+(e.message||e)}
  sbPushing=false;setSyncLabel();if(sbAgain){sbAgain=false;sbPush(true)}}
-function sbApply(d){if(!d||(d.savedAt||0)<=(S.savedAt||0))return;S=norm(JSON.parse(JSON.stringify(d)));S.owner=sbUser.id;localStore();timerPull();render();trayLater();if(typeof agentSoon==='function')agentSoon(800)}
+function sbApply(d){if(!d)return;const m=norm(mergeState(S,JSON.parse(JSON.stringify(d))));const changed=!sameData(m,S)||(d.savedAt||0)>(S.savedAt||0);if(!changed)return;S=m;S.owner=sbUser.id;localStore();if(!sameData(m,d))sbPush();timerPull();render();trayLater();if(typeof agentSoon==='function')agentSoon(800)}
 function sbSub(){sbStop();sbChan=sb.channel('qg-'+sbUser.id).on('postgres_changes',{event:'*',schema:'public',table:'qg_state',filter:'user_id=eq.'+sbUser.id},p=>{const n=p.new;if(n&&n.device!==DEV)sbApply(n.data)}).subscribe()}
 async function sbRefresh(){if(!sb||!sbUser)return;try{const {data}=await sb.from('qg_state').select('data').eq('user_id',sbUser.id).maybeSingle();if(data)sbApply(data.data)}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sbRefresh()});
@@ -874,8 +878,25 @@ function render(force){if(!force&&typing()){renderLater=true;return}renderLater=
 
 /* ---------- actions ---------- */
 const find=(k,id)=>S[k].find(x=>x.id===id);
+/* ---------- fusion : plusieurs appareils ouverts en même temps ne s'écrasent plus ---------- */
+const ARR=['todos','goals','targets','rem','week','grades','events','errs'];
+function gone(x){if(!x||!x.id)return;S.gone=S.gone||{};S.gone[x.id]=Date.now()}
+function mergeState(a,b){if(!a)return b;if(!b)return a;const newer=(b.savedAt||0)>(a.savedAt||0)?b:a,older=newer===a?b:a;
+ const out=JSON.parse(JSON.stringify(newer));const G={...(older.gone||{}),...(newer.gone||{})},lim=Date.now()-90*864e5;for(const k in G)if(G[k]<lim)delete G[k];out.gone=G;
+ for(const k of ARR){const m=new Map();
+  for(const src of[older,newer])for(const x of(src[k]||[])){if(!x||!x.id||G[x.id])continue;const y=m.get(x.id);if(!y||(x.u||0)>=(y.u||0))m.set(x.id,x)}
+  let L=[...m.values()];
+  if(k==='grades'||k==='todos'||k==='events'){const byK=new Map();L=L.filter(x=>{if(!x.k)return true;const y=byK.get(x.k);if(!y){byK.set(x.k,x);return true}return false})}
+  const ord=new Map((newer[k]||[]).map((x,i)=>[x.id,i]));L.sort((x,y)=>(ord.has(x.id)?ord.get(x.id):1e9)-(ord.has(y.id)?ord.get(y.id):1e9));out[k]=JSON.parse(JSON.stringify(L))}
+ const tb=new Map();for(const t of[...(older.tomb||[]),...(newer.tomb||[])])tb.set(t.key,t);out.tomb=[...tb.values()];
+ const F=JSON.parse(JSON.stringify(older.focus||{}));for(const d in(newer.focus||{})){F[d]=F[d]||{};for(const m in newer.focus[d])F[d][m]=Math.max(+F[d][m]||0,+newer.focus[d][m]||0)}out.focus=F;
+ if(older.set&&out.set){out.set.ntSkip=[...new Set([...(older.set.ntSkip||[]),...(out.set.ntSkip||[])])].slice(-500)}
+ if(out.remMerged===1)out.rem=[];
+ {const seen=new Set();out.events=out.events.filter(e=>{if(!e.plan)return true;const s=e.date+'|'+(e.h||'')+'|'+e.type+'|'+(e.mat||'')+'|'+(e.label||'');if(seen.has(s))return false;seen.add(s);return true})}
+ out.savedAt=Math.max(a.savedAt||0,b.savedAt||0);return out}
+const sameData=(a,b)=>ARR.every(k=>JSON.stringify(a[k]||[])===JSON.stringify(b[k]||[]));
 function tomb(k,x){if(x&&x.ap&&k!=='goals'&&k!=='grades'&&k!=='errs'&&k!=='week'){S.tomb=S.tomb||[];S.tomb.push({c:k==='events'?'e':'r',key:akey(k,x)})}}
-function del(k,id){const i=S[k].findIndex(x=>x.id===id);if(i<0)return;const it=S[k].splice(i,1)[0];tomb(k,it);undo={k,i,it};save();toast('Supprimé.',true)}
+function del(k,id){const i=S[k].findIndex(x=>x.id===id);if(i<0)return;const it=S[k].splice(i,1)[0];tomb(k,it);gone(it);undo={k,i,it};save();toast('Supprimé.',true)}
 const A={
  'todo-toggle':id=>{const t=find('todos',id);if(!t)return;
   if(t.rep&&!t.done){const st=t.rep==='day'?1:7,k=dkey();let d=new Date((t.due&&t.due>k?t.due:k)+'T12:00');d.setDate(d.getDate()+st);t.due=dkey(d);t.fired='';t.u=Date.now();save();toast('Prochaine fois : '+fdate(t.due)+'.');return}
@@ -891,7 +912,7 @@ const A={
  'anki-get':()=>ankiGet(),
  'step':(id,b)=>{const g=find('goals',id),s=g&&g.steps[+b.dataset.i];if(s){s.d=b.checked;save()}},
  'step-del':(id,b)=>{const g=find('goals',id);if(g){g.steps.splice(+b.dataset.i,1);save()}},
- 'rem-del':id=>del('rem',id),'rem-clear':()=>{S.rem.filter(r=>r.off).forEach(r=>tomb('rem',r));S.rem=S.rem.filter(r=>!r.off);save()},
+ 'rem-del':id=>del('rem',id),'rem-clear':()=>{S.rem.filter(r=>r.off).forEach(r=>{tomb('rem',r);gone(r)});S.rem=S.rem.filter(r=>!r.off);save()},
  'week-del':id=>del('week',id),'grade-del':id=>del('grades',id),
  'pf':(id,b)=>{pf=b.dataset.v;render()},
  'ev-del':id=>{calDirty=true;del('events',id)},
@@ -914,8 +935,8 @@ const A={
  'nt-import':()=>{const L=nt.prev.filter(g=>g.on);addGrades(L);skipK(nt.prev.filter(g=>!g.on));nt.prev=[];nt.msg='';save();toast(L.length+(L.length>1?' notes importées.':' note importée.'))},
  'nt-cancel':()=>{nt.prev=[];nt.need=null;nt.msg='';render()},
  'ed-import':()=>{const k=dkey(),L=edPrev.filter(g=>g.on);for(const g of L)S.grades.push({id:nid(),mat:g.mat,v:g.v,max:g.max,coef:g.coef,type:'École Directe',date:k});edPrev=[];edTxt='';save();toast(L.length+' note'+(L.length>1?'s':'')+' importée'+(L.length>1?'s':'')+'.')},
- 'clear-ex':()=>{for(const k of['todos','goals','week','errs'])S[k]=S[k].filter(x=>!x.ex);save();toast('Exemples effacés. À toi de jouer.')},
- 'undo':()=>{if(!undo)return;S[undo.k].splice(undo.i,0,undo.it);if(S.tomb)S.tomb=S.tomb.filter(t=>t.key!==akey(undo.k,undo.it));undo=null;save();$('#toast').classList.remove('on')},
+ 'clear-ex':()=>{for(const k of['todos','goals','week','errs']){S[k].filter(x=>x.ex).forEach(gone);S[k]=S[k].filter(x=>!x.ex)}save();toast('Exemples effacés. À toi de jouer.')},
+ 'undo':()=>{if(!undo)return;S[undo.k].splice(undo.i,0,undo.it);if(S.gone)delete S.gone[undo.it.id];undo.it.u=Date.now();if(S.tomb)S.tomb=S.tomb.filter(t=>t.key!==akey(undo.k,undo.it));undo=null;save();$('#toast').classList.remove('on')},
  'p-go':()=>pGo(),'p-reset':()=>phase(P.phase),'p-skip':()=>phase(P.phase==='work'?'brk':'work'),
  'perms':()=>askPerms(),'widget':()=>toggleWidget(),
  'install':async()=>{try{const r=await desk.install.request();if(r==='installed')toast('Installation lancée : QG Prépa arrive dans ton Dock.')}catch(e){toast('Installation impossible ici.')}},

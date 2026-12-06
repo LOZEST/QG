@@ -23,6 +23,26 @@ def pick(rel, local):
     if p and os.access(p, os.R_OK):
         return p
     return os.path.join(HERE, local)
+
+
+def osa_script():
+    """osascript n'a pas le droit de lire Documents (erreur -5000) : on recopie le script
+    du dépôt à côté de l'agent (Application Support), là où osascript peut le lire."""
+    src, dst = pick('mac/qgsync.js', 'qgsync.js'), os.path.join(HERE, 'qgsync.js')
+    if src != dst:
+        try:
+            with open(src, 'rb') as f:
+                data = f.read()
+            old = None
+            if os.path.exists(dst):
+                with open(dst, 'rb') as f:
+                    old = f.read()
+            if data != old:
+                with open(dst, 'wb') as f:
+                    f.write(data)
+        except OSError:
+            pass
+    return dst
 LOCK = threading.Lock()
 NOTES_LOCK = threading.Lock()
 NOTES_STORE = {}  # sessions École Directe / +PLUS en cours (mémoire seulement)
@@ -47,7 +67,7 @@ def run_sync(data):
     try:
         with os.fdopen(fd, 'w', encoding='utf-8') as f:
             json.dump(data, f, ensure_ascii=False)
-        r = subprocess.run([os.environ.get('QG_OSA', '/usr/bin/osascript'), '-l', 'JavaScript', pick('mac/qgsync.js', 'qgsync.js'), '--file', path],
+        r = subprocess.run([os.environ.get('QG_OSA', '/usr/bin/osascript'), '-l', 'JavaScript', osa_script(), '--file', path],
                            capture_output=True, text=True, timeout=170)
         lines = [l for l in r.stdout.strip().splitlines() if l.strip()]
         if lines:

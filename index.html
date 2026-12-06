@@ -707,7 +707,7 @@ async function syncApple(opt={},quiet){if(!canSync()){if(!quiet)toast('Autorise 
 function autoSync(){if(!canSync()||!S.set.autoApple)return;clearTimeout(syncT);syncT=setTimeout(()=>syncApple({},true),4000)}
 async function askFull(){try{const p=await desk.permissions.request(['full-access']);perms={...perms,...p}}catch(e){}
  if(perms['full-access']==='granted'){S.set.autoApple=true;save();syncApple({forceCal:true})}else{toast('Autorisation refusée.');render()}}
-function appleBlock(){if(!isApp)return agentOK?`<p><b>Synchro automatique active.</b> Tant que le site est ouvert, il se met à jour toutes les 15 secondes avec Calendrier et Rappels, dans les deux sens.</p>
+function appleBlock(){if(!isApp)return agentOK?`<p><b>Synchro automatique active.</b> Tant que le site est ouvert, il se met à jour toutes les 2 minutes (et juste après chaque modification) avec Calendrier et Rappels, dans les deux sens.</p>
  <p class="small" style="margin:0 0 12px">Calendriers « Prépa · École », « Prépa · DS », « Prépa · Autres » · liste « Prépa » dans Rappels.${S.lastBridge?` Dernière synchro : ${esc(new Date(S.lastBridge).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}))}.`:''}</p>
  <div class="row2" style="margin:0"><button class="btn ghost" data-act="bridge">Synchroniser maintenant</button><button class="btn ghost" data-act="ics">Exporter un .ics</button></div>`
  :`<p>Pour synchroniser automatiquement avec Calendrier et Rappels, installe <b>QG Sync</b> sur ton Mac : double-clique « Installer QG Sync.command » dans le dossier mac du dépôt.</p>
@@ -774,7 +774,7 @@ async function agentStart(){if(!isGH())return;if(!(await agentPing())){setSyncLa
  try{const st=(sb&&(await sb.auth.getSession()).data.session)?null:await (await fetch(AGENT+'/state',{cache:'no-store'})).json();if(st&&st.set&&(st.savedAt||0)>(S.savedAt||0)){S=norm(st);try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}render()}}catch(e){}
  agentSync()}
 function setSyncLabel(){if(!isGH()||ref)return;$('#sync').textContent=[sbUser?(sbMsg&&/^Non/.test(sbMsg)?'Hors ligne':'Synchronisé partout'):'',agentOK?'Apple actif':''].filter(Boolean).join(' · ')||'Enregistré sur cet appareil'}
-setInterval(()=>{if(document.visibilityState==='visible')agentOK?agentSync():(agentOK===false&&agentPing().then(ok=>ok&&agentStart()))},15000);
+setInterval(()=>{if(document.visibilityState==='visible')agentOK?agentSync():(agentOK===false&&agentPing().then(ok=>ok&&agentStart()))},120000); // toutes les 2 min (et juste après chaque modification) : ménage la batterie
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&agentOK)agentSync()});
 window.addEventListener('focus',()=>{if(agentOK)agentSync()});
 /* secours sans agent : lien qgsync:// et presse-papiers (rouvre la page) */

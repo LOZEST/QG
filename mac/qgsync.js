@@ -146,7 +146,16 @@ function syncCal(D, out) {
   for (const k in items) { const it = items[k]; out.events.push({ key: k, title: it.title, start: F(it.start), end: F(it.end), allDay: it.allDay, loc: it.loc, desc: it.desc, mod: it.mod, cal: it.cn }); }
 }
 
+// Calendrier et Rappels : si la synchro a dû les ouvrir, on les referme à la fin.
+function running(name) { try { return Application(name).running(); } catch (e) { return true; } }
+function quitIfOpened(name, was) { if (was) return; try { Application(name).quit(); } catch (e) {} }
+
 function syncAll(D) {
+  const wasR = running('Reminders'), wasC = running('Calendar');
+  try { return syncAll0(D); } finally { quitIfOpened('Reminders', wasR); quitIfOpened('Calendar', wasC); }
+}
+
+function syncAll0(D) {
   const out = { v: 3, rems: null, events: null, err: [] };
   // une page ouverte avant la mise à jour ne doit rien modifier : on lui demande de se recharger
   if ((D.rems || D.events) && !D.from && !(D.rems && D.rems.length === 0 && D.events && D.events.length === 0)) { out.err.push('Page obsolète : recharge la page (Cmd + R)'); return out; }

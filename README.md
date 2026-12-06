@@ -27,7 +27,7 @@ Pour les transférer : **Réglages → Copier mes données**, puis **Restaurer**
 
 ## Synchro avec Calendrier et Rappels (automatique, dans les deux sens)
 
-**QG Sync** tourne discrètement en fond sur le Mac. Tant que le site est ouvert, il se synchronise tout seul (toutes les 15 s, et 2 s après chaque modification), sans bouton et sans rouvrir de page.
+**QG Sync** tourne discrètement en fond sur le Mac. Tant que le site est ouvert, il se synchronise tout seul (toutes les 2 min, et juste après chaque modification), sans bouton et sans rouvrir de page.
 
 - Calendriers : **Prépa · École** (khôlles, cours, TD, TP, SI), **Prépa · DS** (DS, concours blancs, interros), **Prépa · Autres**.
 - Listes de Rappels : **Prépa · Tâches** et **Prépa · Rappels**.

@@ -128,7 +128,7 @@ private func maxRows(_ family: WidgetFamily, small: Int, medium: Int, large: Int
     }
 }
 
-private func fmt(_ v: Double) -> String { String(format: "%.1f", v).replacingOccurrences(of: ".", with: ",") }
+private func fmt(_ v: Double) -> String { String(format: "%.2f", v).replacingOccurrences(of: ".", with: ",") }
 
 // MARK: - 1. Aujourd'hui (tâches cochables)
 

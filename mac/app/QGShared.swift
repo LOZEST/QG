@@ -11,7 +11,7 @@ import WidgetKit
 enum QGConfig {
     static let supabaseURL = URL(string: "https://wspfnbihagzlwpzefpfi.supabase.co")!
     static let anonKey = "sb_publishable_w1HqdI560J5vXiCb3M7gOw_hG8AEqDG"
-    static let siteURL = URL(string: "https://lozest.github.io/QG/")!
+    static let siteURL = URL(string: "https://github.com")! // remplace par l'adresse de ton site si tu veux un lien direct
 }
 
 // MARK: - Stockage partagé app ⇄ widgets (App Group)
@@ -144,7 +144,12 @@ struct QGTimer: Codable, Hashable {
     var u: Double?
 }
 
+/// Moyennes calculées par le site (coefficients d'École Directe, écrit / oral)
+struct QGAvgSubj: Codable, Hashable { var mat: String?; var name: String?; var avg: Double?; var coef: Double?; var n: Double? }
+struct QGAvg: Codable, Hashable { var gen: Double?; var per: String?; var subj: [QGAvgSubj]?; var at: Double? }
+
 struct QGData: Codable {
+    var avg: QGAvg?
     var anki: QGAnki?
     var timer: QGTimer?
     var focus: [String: [String: Double]]?
@@ -156,7 +161,7 @@ struct QGData: Codable {
     var set: QGSettings?
 
     enum CodingKeys: String, CodingKey {
-        case anki, timer, focus, todos, events, grades, targets, goals, set
+        case avg, anki, timer, focus, todos, events, grades, targets, goals, set
     }
 
     static let empty = QGData()
@@ -174,6 +179,7 @@ extension QGData {
         anki = try? c.decodeIfPresent(QGAnki.self, forKey: .anki)
         timer = try? c.decodeIfPresent(QGTimer.self, forKey: .timer)
         focus = try? c.decodeIfPresent([String: [String: Double]].self, forKey: .focus)
+        avg = try? c.decodeIfPresent(QGAvg.self, forKey: .avg)
         todos = try? c.decodeIfPresent([QGTodo].self, forKey: .todos)
         events = try? c.decodeIfPresent([QGEvent].self, forKey: .events)
         grades = try? c.decodeIfPresent([QGGrade].self, forKey: .grades)
@@ -259,7 +265,10 @@ extension QGData {
         return w > 0 ? sum / w : nil
     }
 
-    var overallAverage: Double? { QGData.average(grades ?? []) }
+    var overallAverage: Double? {
+        if let a = avg, a.subj?.isEmpty == false { return a.gen }   // même calcul que le site
+        return QGData.average(grades ?? [])
+    }
 
     // MARK: Anki (même calcul que le site)
     struct AnkiStats {
@@ -331,6 +340,16 @@ extension QGData {
     }
 
     var subjectAverages: [SubjectAvg] {
+        if let list = avg?.subj, !list.isEmpty {   // même calcul que le site
+            return list.compactMap { x in
+                guard let a = x.avg, let m = x.mat else { return nil }
+                return SubjectAvg(subject: m, average: a, target: targets?.first(where: { $0.mat == m })?.v, count: Int(x.n ?? 0))
+            }
+        }
+        return subjectAveragesRaw
+    }
+
+    var subjectAveragesRaw: [SubjectAvg] {
         let gs = grades ?? []
         let order = set?.subjects ?? []
         let subjects = Array(Set(gs.compactMap { $0.mat }.filter { !$0.isEmpty }))

@@ -494,6 +494,11 @@ const isEdOral=g=>/^ed:/.test(g.k||'')&&(g.part==='oral'||/(^|·\s*)oral$/i.test
 const isOral=g=>!/^ed:/.test(g.k||'')&&g.type==='Colle';
 function curPeriod(st){const k=dkey(),P=st.periods||[];return P.find(p=>!p.annual&&p.start<=k&&k<=p.end)||P.find(p=>p.annual)||null}
 let ntPer=null;
+/* période affichée par défaut (et envoyée aux widgets) : la période en cours, ou la dernière qui a des notes si elle vient de commencer */
+function autoPer(){const st=struct(),P=(st.periods||[]).filter(p=>!p.annual),k=dkey(),cur=curPeriod(st);
+ const has=p=>S.grades.some(g=>!g.ns&&g.date&&g.date>=p.start&&g.date<=p.end);
+ if(!cur||cur.annual||has(cur))return cur?cur.code:null;
+ const past=P.filter(p=>p.end<k&&has(p)).sort((a,b)=>a.end<b.end?1:-1)[0];return past?past.code:cur.code}
 /* Moyennes comme École Directe : écrit (coef de chaque note) et oral (chaque khôlle coef 1), pondérés par matière, puis par les coefs des matières */
 function avgCalc(perCode){const st=struct(),pers=st.periods||[];
  const per=perCode==='all'?null:(pers.find(p=>p.code===perCode)||curPeriod(st));
@@ -512,7 +517,8 @@ function avgCalc(perCode){const st=struct(),pers=st.periods||[];
  const order=st.subjects.map(x=>x.name);subj.sort((a,b)=>{const i=order.indexOf(a.name),j=order.indexOf(b.name);return(i<0?99:i)-(j<0?99:j)});
  let w=0,c=0;for(const x of subj){if(x.coef>0){w+=x.avg*x.coef;c+=x.coef}}
  return{gen:c?w/c:null,subj,per,n:used}}
-function avgShare(){try{const a=avgCalc(null);S.avg={gen:a.gen,per:a.per?a.per.name:'',subj:a.subj.map(x=>({mat:x.mat,name:x.name,avg:x.avg,coef:x.coef,n:x.ne+x.no})),at:Date.now()}}catch(e){}}
+function avgFix(){const k=()=>JSON.stringify(S.avg?[S.avg.gen,S.avg.per,S.avg.subj]:null),b=k();avgShare();if(k()!==b)save()}
+function avgShare(){try{const a=avgCalc(autoPer());S.avg={gen:a.gen,per:a.per?a.per.name:'',subj:a.subj.map(x=>({mat:x.mat,name:x.name,avg:x.avg,coef:x.coef,n:x.ne+x.no})),at:Date.now()}}catch(e){}}
 async function notesGet(src,extra,quiet){if(nt.busy)return;nt.busy=src;nt.msg='';if(!quiet)render();let j;ntTried=Date.now();
  try{const r=await fetch(AGENT+'/notes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({src,...(extra||{})})});j=await r.json()}
  catch(e){j={err:'QG Sync ne répond pas : il doit tourner sur ton Mac.'}}
@@ -554,7 +560,7 @@ function notesBlock(){let h='<section class="nauto"><h3>Récupérer automatiquem
   <div class="row2"><button class="btn" data-act="nt-import">Importer la sélection</button><button class="btn ghost" data-act="nt-cancel">Annuler</button></div>`;
  if(nt.src==='plus'&&nt.pages.length)h+=`<details><summary>Pages lues sur +PLUS (${nt.pages.length})</summary>${nt.pages.map(p=>`<p class="small"><b>${esc(p.title||'Sans titre')}</b> · ${esc(p.url)}</p>`).join('')}</details>`;
  return h+'</section>'}
-V.notes=()=>{const st=struct(),a=avgCalc(ntPer),pers=st.periods||[],cur=a.per?a.per.code:'all',fx=n=>n==null?'—':fmtN(n);
+V.notes=()=>{const st=struct(),a=avgCalc(ntPer||autoPer()),pers=st.periods||[],cur=a.per?a.per.code:'all',fx=n=>n==null?'—':fmtN(n);
  const perSel=pers.length?`<select id="ntPer" aria-label="Période" style="width:auto;font-size:14px;color:var(--mute)">${pers.map(p=>`<option value="${esc(p.code)}"${p.code===cur?' selected':''}>${esc(p.name)}</option>`).join('')}${pers.some(p=>p.annual)?'':`<option value="all"${cur==='all'?' selected':''}>Toute l’année</option>`}</select>`:'';
  return`<h1>Notes</h1><div class="avg"><h3 style="display:flex;justify-content:space-between;align-items:center;gap:12px">Moyenne générale ${perSel}</h3><span class="huge">${fmtN(a.gen)}</span> <span class="small">/20 · ${a.n} note${a.n>1?'s':''}</span>
  <p class="small" style="margin:4px 0 0">Écrits d’École Directe et khôlles de +PLUS (coef 1 chacune), avec les coefficients ${S.set.edStruct?'d’École Directe':'de la prépa'}.</p></div>${targetsBlock()}
@@ -832,7 +838,7 @@ async function sbStart(){sbMsg='';
   else{if(S.owner!==sbUser.id&&!S.virgin)lsSet('qgprepa-backup-'+Date.now(),JSON.stringify(S));
    S=norm(JSON.parse(JSON.stringify(remote)));S.owner=sbUser.id;localStore();render();trayLater()}
  }catch(e){sbMsg='Non synchronisé : '+(e.message||e)}
- sbSub();setSyncLabel();render();if(typeof agentSoon==='function')agentSoon(500)}
+ sbSub();setSyncLabel();avgFix();render();if(typeof agentSoon==='function')agentSoon(500)}
 function sbStop(){if(sbChan){try{sb.removeChannel(sbChan)}catch(e){}sbChan=null}}
 async function sbPush(now){if(!sb||!sbUser||S.owner!==sbUser.id)return;if(!now){clearTimeout(sbPushT);sbPushT=setTimeout(()=>sbPush(true),1000);return}
  if(sbPushing){sbAgain=true;return}sbPushing=true;
@@ -891,6 +897,8 @@ function mergeState(a,b){if(!a)return b;if(!b)return a;const newer=(b.savedAt||0
  const tb=new Map();for(const t of[...(older.tomb||[]),...(newer.tomb||[])])tb.set(t.key,t);out.tomb=[...tb.values()];
  const F=JSON.parse(JSON.stringify(older.focus||{}));for(const d in(newer.focus||{})){F[d]=F[d]||{};for(const m in newer.focus[d])F[d][m]=Math.max(+F[d][m]||0,+newer.focus[d][m]||0)}out.focus=F;
  if(older.set&&out.set){out.set.ntSkip=[...new Set([...(older.set.ntSkip||[]),...(out.set.ntSkip||[])])].slice(-500)}
+ if(older.anki||newer.anki){const A0=older.anki||{},A1=newer.anki||{},d={...(A0.d||{})};for(const k in(A1.d||{}))d[k]=Math.max(+d[k]||0,+A1.d[k]||0);
+  const last=(A0.at||0)>(A1.at||0)?A0:A1;out.anki={...A1,d,at:Math.max(A0.at||0,A1.at||0),due:last.due,dueDay:last.dueDay}}
  if(out.remMerged===1)out.rem=[];
  {const seen=new Set();out.events=out.events.filter(e=>{if(!e.plan)return true;const s=e.date+'|'+(e.h||'')+'|'+e.type+'|'+(e.mat||'')+'|'+(e.label||'');if(seen.has(s))return false;seen.add(s);return true})}
  out.savedAt=Math.max(a.savedAt||0,b.savedAt||0);return out}
